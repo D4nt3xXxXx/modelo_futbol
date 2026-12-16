@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from motor_v2 import EXTRAS, NOMBRES, estado_mejorado, clase, ajustar_clasificadores, predecir_clasificadores
+
 LIGAS = ("Premier League", "LaLiga", "Ligue 1")
 DIV = {"E0": LIGAS[0], "SP1": LIGAS[1], "F1": LIGAS[2]}
 EVENTOS = {"goles": ("FTHG", "FTAG"), "corners": ("HC", "AC"),
@@ -97,7 +99,12 @@ def leer_datos(path, inicio=2016, prueba=2019):
                     errores.append(f"{liga} {year}: {e} incompleto ({frac:.1%})")
     if errores:
         raise CoberturaInsuficiente(errores, cobertura)
-    cols = IDENTIDAD + sorted({c for p in STATS.values() for c in p})
+    extra_cols = sorted({c for par in EXTRAS.values() for c in par})
+    for c in extra_cols:
+        if c not in d: d[c] = np.nan
+        d[c] = pd.to_numeric(d[c],errors="coerce")
+        d.loc[(d[c]<0)|~np.isfinite(d[c]),c]=np.nan
+    cols = IDENTIDAD + sorted({c for p in STATS.values() for c in p}) + extra_cols
     return d[cols].sort_values(IDENTIDAD).reset_index(drop=True), cobertura
 
 
@@ -316,8 +323,9 @@ def pronosticar(fixtures, fs, modelos, dc, corte, entrenamiento_hasta):
     return sal
 
 
-def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2):
-    estado, muestras, pred, real, hist = Estado(), [], [], [], []
+def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2, version='v1'):
+    estado, muestras, pred, real, hist = (estado_mejorado(Estado) if version=='v2' else Estado()), [], [], [], []
+    muestras_cls=[]
     week = None
     total = int(d.Date.dt.year.eq(prueba).sum())
     if progreso:
@@ -335,16 +343,24 @@ def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2):
                     progreso("reentrenando", len(pred), total, str(fecha.date()))
                 modelos=ajustar(muestras,corte,device=device,hilos=hilos)
                 dc=ajustar_dc(pd.concat(hist,ignore_index=True),corte)
+                if version=='v2':
+                    clasificadores=ajustar_clasificadores(muestras_cls,corte,device,hilos,dispositivo_real)
                 entrenado=max(m[0] for m in muestras)
                 week=w
             # No se pasan resultados al predictor; todos los encuentros del dia se congelan juntos.
             hoy=pronosticar(fixtures,fs,modelos,dc,corte,entrenado)
+            if version=='v2':
+                for row,extra in zip(hoy,predecir_clasificadores(clasificadores,fs,fixtures)):
+                    row.update(extra)
             pred.extend(hoy)
             # Revelar etiquetas solo despues de generar el lote completo.
             for r in dia.itertuples(index=False):
                 real.append(dict(fecha=r.Date,liga=r.liga,local=r.HomeTeam,visita=r.AwayTeam,
                     real_HDA="H" if r.FTHG>r.FTAG else "A" if r.FTHG<r.FTAG else "D",
                     **{f"real_{e}":getattr(r,p[0])+getattr(r,p[1]) for e,p in EVENTOS.items()}))
+        if version=='v2':
+            for r,(h,a) in zip(dia.itertuples(index=False),fs):
+                muestras_cls.append((fecha,h[0],clase(r.FTHG,r.FTAG),r.liga))
         anexar_entrenamiento(muestras,dia,fs)
         estado.revelar(dia)
         hist.append(dia)
@@ -379,13 +395,16 @@ def evaluar(pred, real):
                 for ln in lineas:
                     y=np.where(np.isfinite(yy),(yy>ln).astype(float),np.nan)
                     fila(v,e,ln,liga,g[f"{v}_{e}_{ln}"].to_numpy(),y,mae)
-        for v in ("simple","xgb","dc","mezcla"):
+        for v in ("simple","xgb","dc","mezcla",*NOMBRES,"ensemble_v2"):
+            if f"{v}_H" not in g: continue
             P=g[[f"{v}_{k}" for k in "HDA"]].to_numpy()
             Y=np.column_stack([(g.real_HDA==k).to_numpy() for k in "HDA"]).astype(float)
             metrics.append(dict(liga=liga,modelo=v,evento="1X2",linea="",n=len(g),
                 accuracy=float((P.argmax(1)==Y.argmax(1)).mean()),
                 log_loss=float(-np.log((P*Y).sum(1).clip(1e-12)).mean()),
-                brier=float(((P-Y)**2).sum(1).mean()),mae=np.nan))
+                brier=float(((P-Y)**2).sum(1).mean()),mae=np.nan,
+                recall_empate=float((P.argmax(1)[Y[:,1]==1]==1).mean()) if Y[:,1].sum() else np.nan,
+                n_empates=int(Y[:,1].sum()),pred_empates=int((P.argmax(1)==1).sum())))
     return pd.DataFrame(metrics),pd.DataFrame(cal)
 
 
@@ -404,6 +423,7 @@ def main():
     p.add_argument("--dispositivo",choices=["auto","cpu","cuda"],default="auto")
     p.add_argument("--hilos",type=int,default=2)
     p.add_argument("--diagnostico-hardware",action="store_true")
+    p.add_argument("--version",choices=["v1","v2"],default="v1")
     a=p.parse_args()
     bloquear_red()
     def emitir(tipo, **kw):
@@ -427,7 +447,7 @@ def main():
     out.mkdir(parents=True,exist_ok=False)
     pred,real=walk(d,a.inicio,a.prueba,
         progreso=lambda etapa,n,total,fecha: emitir("progreso", etapa=etapa,n=n,total=total,fecha=fecha),
-        device=device,hilos=a.hilos)
+        device=device,hilos=a.hilos,version=a.version)
     emitir("progreso", etapa="evaluando", n=len(pred), total=len(pred), fecha="")
     pred.to_csv(out/"predicciones_congeladas.csv",index=False)
     ph=hash_file(out/"predicciones_congeladas.csv")
@@ -437,8 +457,8 @@ def main():
     metrics.to_csv(out/"metricas.csv",index=False)
     cal.to_csv(out/"calibracion.csv",index=False)
     import scipy,xgboost
-    manifest=dict(metodo="walk",inicio=a.inicio,fin_entrenamiento=a.prueba-1,prueba=a.prueba,
-        alcance="baseline causal reducido; no equivale a las 144 variables",ligas=list(LIGAS),
+    manifest=dict(metodo="walk",version_motor=a.version,inicio=a.inicio,fin_entrenamiento=a.prueba-1,prueba=a.prueba,
+        alcance="benchmark causal ampliado V2; no replica 144 variables" if a.version=="v2" else "baseline causal reducido; no equivale a las 144 variables",ligas=list(LIGAS),
         cobertura=cob,sha256_datos=hash_file(a.datos),sha256_predicciones=ph,
         n_predicciones=len(pred),bloqueo_red="auditoria Python, no aislamiento SO",
         hardware=dict(solicitado=a.dispositivo, dispositivo=device, detalle=detalle, hilos=a.hilos, inferencia="cpu"),

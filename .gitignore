@@ -27,3 +27,6 @@ Thumbs.db
 # Pruebas historicas locales
 /laboratorio_resultados/
 /datos/partidos_2016_2019.csv
+
+# Dataset licenciado y cache local API-Football
+/datos/api_football/

@@ -19,9 +19,9 @@ EVENTOS = {"1X2":"Resultado 1X2", "goles":"Goles", "corners":"Córners",
 LINEAS = {"goles":[1.5,2.5,3.5],"corners":[8.5,9.5,10.5,11.5],
           "amarillas":[3.5,4.5,5.5],"faltas":[20.5,22.5,24.5,26.5]}
 PRINCIPAL = {"goles":2.5,"corners":9.5,"amarillas":4.5,"faltas":22.5}
-MODELOS = {"simple":"Promedio histórico","xgb":"XGBoost","dc":"Dixon-Coles","mezcla":"Híbrido 50/50"}
+MODELOS = {"simple":"Promedio histórico","xgb":"XGBoost","dc":"Dixon-Coles","mezcla":"Híbrido 50/50","logistica":"Regresión logística","directo":"XGBoost 1X2","catboost":"CatBoost 1X2","lightgbm":"LightGBM 1X2","ensemble_v2":"Ensemble calibrado V2"}
 RESULTADO = {"H":"Local","D":"Empate","A":"Visitante"}
-COLORES = ["#8da2b5","#4da3ff","#b49aff","#20c997"]
+COLORES = ["#8da2b5","#4da3ff","#b49aff","#20c997","#f9c74f","#fb7185","#a3e635","#f97316","#38bdf8"]
 
 st.set_page_config(page_title="Laboratorio predictivo",page_icon="🧪",layout="wide")
 st.markdown("""<style>
@@ -64,11 +64,11 @@ def cobertura_view(report):
             for e in report["errores"]: st.write("• "+e)
 
 
-def ejecutar(path,inicio,prueba,solo,modo,hilos,diagnostico=False):
+def ejecutar(path,inicio,prueba,solo,modo,hilos,diagnostico=False,version="v1"):
     dest=RUNS/datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     cmd=[sys.executable,"-u",str(ROOT/"laboratorio.py"),"--datos",str(path),
          "--inicio",str(inicio),"--prueba",str(prueba),"--salida",str(dest)]
-    cmd.extend(["--dispositivo",modo,"--hilos",str(hilos)])
+    cmd.extend(["--dispositivo",modo,"--hilos",str(hilos),"--version",version])
     if solo: cmd.append("--solo-auditar")
     if diagnostico: cmd.append("--diagnostico-hardware")
     env=os.environ.copy()
@@ -147,6 +147,8 @@ if vista.startswith('⚙️'):
     st.markdown("**Protocolo:** predicción diaria → revelar resultados → actualizar historial → reentrenar semanalmente.")
     st.caption("Bloqueo de red del proceso Python obligatorio; para aislamiento de sistema operativo, desconecta la red. "
                "El calendario retrospectivo se considera disponible; no se utilizan alineaciones ni cuotas.")
+    version=st.radio("Motor de validación",["v2","v1"],format_func=lambda v:{"v2":"V2 · clasificación 1X2 y ensemble calibrado","v1":"V1 · referencia original"}[v],horizontal=True)
+    if version=="v2": st.caption("Instala requirements-v2.txt. La calibración y los pesos usan únicamente datos anteriores a cada corte semanal.")
     st.subheader("Aceleración de entrenamiento")
     aa,bb=st.columns(2)
     modo=aa.selectbox("Dispositivo",["auto","cpu","cuda"],format_func=lambda v:{"auto":"Automático (CUDA o CPU)","cpu":"CPU","cuda":"NVIDIA CUDA (obligatoria)"}[v])
@@ -167,7 +169,7 @@ if vista.startswith('⚙️'):
     run=b.button("Ejecutar prueba offline",type="primary",disabled=not valid,use_container_width=True)
     if aud or run:
         st.session_state.pop("lab_audit",None)
-        ejecutar(path,ini,fin,aud,modo,int(hilos))
+        ejecutar(path,ini,fin,aud,modo,int(hilos),version=version)
     st.subheader("2 · Cobertura del histórico")
     if st.session_state.get("lab_audit"):
         st.caption("Última auditoría ejecutada (no necesariamente corresponde a la selección actual).")
@@ -202,7 +204,7 @@ def seleccionar(choices):
     for p in choices:
         try:
             m=json.loads((p/"manifiesto.json").read_text(encoding="utf-8"))
-            labels[p]=f"{m['inicio']}–{m['fin_entrenamiento']} → {m['prueba']} | {p.name}"
+            labels[p]=f"{m.get('version_motor','v1').upper()} · {m['inicio']}–{m['fin_entrenamiento']} → {m['prueba']} | {p.name}"
         except (OSError,ValueError,KeyError):
             labels[p]=p.name
     last=Path(st.session_state.get("lab_ultimo",""))
@@ -233,11 +235,12 @@ if vista.startswith('📊'):
         subset["Modelo"]=subset.modelo.map(MODELOS)
         dd=d if liga=="Todas" else d[d.liga==liga]
         best=subset.sort_values("log_loss").iloc[0]
-        hybrid=subset[subset.modelo=="mezcla"].iloc[0]
+        elegido="ensemble_v2" if "ensemble_v2" in subset.modelo.values else "mezcla"
+        hybrid=subset[subset.modelo==elegido].iloc[0]
         a,b,c,e=st.columns(4)
         a.metric("Partidos evaluados",f"{int(hybrid.n):,}")
-        b.metric("Acierto híbrido",f"{hybrid.accuracy:.1%}")
-        c.metric("Log Loss híbrido",f"{hybrid.log_loss:.4f}")
+        b.metric("Acierto "+MODELOS[elegido],f"{hybrid.accuracy:.1%}")
+        c.metric("Log Loss "+MODELOS[elegido],f"{hybrid.log_loss:.4f}")
         e.metric("Menor Log Loss",MODELOS[best.modelo],f"{best.log_loss:.4f}",delta_color="off")
         st.caption("El menor Log Loss indica mejor calidad probabilística en esta muestra. No es una garantía de rendimiento futuro.")
         a,b=st.columns(2)
@@ -253,12 +256,23 @@ if vista.startswith('📊'):
             hide_index=True,use_container_width=True,column_config={"Acierto":st.column_config.NumberColumn(format="percent")})
         st.subheader("Evolución mensual y calibración")
         model=st.selectbox("Modelo para el análisis detallado",subset.modelo.tolist(),format_func=MODELOS.get,
-                           index=subset.modelo.tolist().index("mezcla"))
+                           index=subset.modelo.tolist().index(elegido))
         if evento=="1X2":
             q=dd[[f"{model}_{k}" for k in "HDA"]].to_numpy()
             pred=np.array(list("HDA"))[q.argmax(axis=1)]
             hit=(pred==dd.real_HDA.to_numpy()).astype(float)
             confidence=q.max(axis=1)
+            st.subheader("Diagnóstico 1X2 y umbral de confianza")
+            conf=pd.crosstab(dd.real_HDA,pd.Series(pred,index=dd.index),rownames=["Real"],colnames=["Predicho"]).reindex(index=list("HDA"),columns=list("HDA"),fill_value=0)
+            conf.index=[RESULTADO[k] for k in conf.index];conf.columns=[RESULTADO[k] for k in conf.columns]
+            st.dataframe(conf,use_container_width=True)
+            umbral=st.slider("Confianza mínima",0.,.95,.60,.05)
+            mask=confidence>=umbral
+            a,b,c=st.columns(3)
+            a.metric("Partidos seleccionados",int(mask.sum()))
+            b.metric("Cobertura",f"{mask.mean():.1%}")
+            c.metric("Acierto filtrado",f"{hit[mask].mean():.1%}" if mask.any() else "Sin muestra")
+            st.caption("Filtro descriptivo del período; no implica que ese umbral funcione en años futuros.")
             cf=pd.DataFrame({"p":confidence,"y":hit})
             cf["bin"]=np.minimum((cf.p*10).astype(int),9)
             cc=cf.groupby("bin",as_index=False).agg(prob_media=("p","mean"),frecuencia=("y","mean"),n=("y","size"))
