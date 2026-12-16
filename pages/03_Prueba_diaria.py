@@ -41,6 +41,11 @@ st.caption("Cada línea histórica usa solo fechas anteriores al día local de g
 pct={x:st.column_config.NumberColumn(format="percent") for x in ("prob_modelo","historico_local","historico_visita","score")}
 pct["cuota_teorica"]=st.column_config.NumberColumn(format="%.2f")
 pct["cuota"]=st.column_config.NumberColumn(format="%.2f")
+with st.expander("Resumen de cantidades esperadas por partido"):
+    cols=["local","visita","competicion"]+[x for x in ("goles_total","corners_total","amarillas_total","faltas_total") if x in pred]
+    st.dataframe(pred[cols].rename(columns={"local":"Local","visita":"Visitante","competicion":"Competición",
+        "goles_total":"Goles esperados","corners_total":"Córners esperados","amarillas_total":"Amarillas esperadas",
+        "faltas_total":"Faltas esperadas"}),hide_index=True,use_container_width=True)
 st.subheader("1 · Probabilidades por partido")
 families=list(dict.fromkeys(d.mercado))
 markets=st.multiselect("Mercados a analizar",families,default=families,format_func=lambda x:LABELS[x])
@@ -105,3 +110,17 @@ else:
                 f"boleto_virtual_{day}_{t['n']}.csv","text/csv",key=f"dl_{day}_{t['n']}")
     st.caption("La probabilidad conjunta supone independencia entre encuentros y no es una medición validada. "
         "Las cuotas teóricas se deducen de esas mismas probabilidades, por lo que no prueban ventaja frente al mercado.")
+
+st.subheader("3 · Opciones por mercado")
+st.caption("Alternativas individuales de cada familia que cumplen los mismos filtros. No se obliga a incluir todos los mercados en un único boleto.")
+by_market=[]
+for market,g in eligible.groupby("mercado",sort=False):
+    opts=tickets(g,cap,1,threshold)
+    if opts:by_market.extend(opts[0]["legs"])
+if by_market:
+    b=pd.DataFrame(by_market)
+    st.dataframe(b[["mercado_nombre","partido","seleccion","prob_modelo","historico_local","historico_visita","cuota","casa"]],
+        hide_index=True,use_container_width=True,column_config=pct)
+    st.download_button("Descargar alternativas por mercado",b.to_csv(index=False).encode("utf-8-sig"),
+        f"opciones_por_mercado_{day}.csv","text/csv")
+else:st.info("No hay alternativas individuales que cumplan el filtro.")
