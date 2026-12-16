@@ -31,3 +31,7 @@ La ruta local de los notebooks usa ahora el directorio de ejecución o la variab
 ## Subir a GitHub
 
 Con Git y GitHub CLI (`gh`) instalados, ejecutar `powershell -ExecutionPolicy Bypass -File .\SUBIR_GITHUB.ps1`. El script crea un repositorio privado nuevo llamado `modelo_futbol` si no existe y realiza el primer push. No sobrescribe un repositorio existente. Puede consultar el contenido que se publicará antes de continuar.
+
+## Laboratorio offline de validación predictiva
+
+Prueba walk-forward 2016–2018 → 2019. Consulta [auditoría, cobertura y comandos](docs/AUDITORIA_LABORATORIO.md). Es un benchmark causal reducido, no el modelo completo de producción. Requiere histórico local adicional; no realiza descargas.

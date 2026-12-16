@@ -23,3 +23,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Pruebas historicas locales
+/laboratorio_resultados/
+/datos/partidos_2016_2019.csv
