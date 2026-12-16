@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from laboratorio import Estado, IDENTIDAD, STATS, preparar_dia, leer_datos, ajustar, matriz
+from laboratorio import Estado, IDENTIDAD, STATS, preparar_dia, leer_datos, ajustar, matriz, seleccionar_dispositivo
 
 def dia(fecha, goles):
     r=dict(Date=pd.Timestamp(fecha),liga="LaLiga",HomeTeam="A",AwayTeam="B")
@@ -34,6 +34,8 @@ class TemporalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PRUEBA BLOQUEADA"): leer_datos(path)
     def test_matriz_normalizada(self):
         self.assertAlmostEqual(matriz(1.8,.9,-.05).sum(),1.)
+    def test_cpu_explicita(self):
+        self.assertEqual(seleccionar_dispositivo('cpu')[0], 'cpu')
     def test_red_bloqueada(self):
         p=subprocess.run([sys.executable,"-c",
             "from laboratorio import bloquear_red; import socket; bloquear_red(); socket.socket()"],capture_output=True,text=True)

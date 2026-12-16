@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import sys
+import os
 from collections import defaultdict
 from pathlib import Path
 
@@ -173,7 +174,33 @@ def anexar_entrenamiento(muestras, dia, fs):
             muestras.append((r.Date, f, simple, y, tot, st))
 
 
-def ajustar(muestras, corte):
+def dispositivo_real(modelo):
+    cfg = json.loads(modelo.get_booster().save_config())
+    return cfg["learner"]["generic_param"].get("device", "cpu")
+
+
+def seleccionar_dispositivo(modo="auto"):
+    """Prueba CUDA real, no solo presencia de una tarjeta. No usa datos de partidos."""
+    if modo == "cpu":
+        return "cpu", "CPU seleccionada"
+    try:
+        from xgboost import XGBRegressor
+        X = np.arange(64, dtype=np.float32).reshape(32, 2)
+        y = np.arange(32, dtype=np.float32) % 4
+        m = XGBRegressor(n_estimators=2, max_depth=2, tree_method="hist",
+                         device="cuda", objective="count:poisson", n_jobs=2, verbosity=0)
+        m.fit(X,y)
+        real = dispositivo_real(m)
+        if not real.startswith("cuda"):
+            raise RuntimeError("XGBoost no activo CUDA (dispositivo real: "+real+")")
+        return real, "Prueba CUDA completada"
+    except Exception as exc:
+        if modo == "cuda":
+            raise RuntimeError("CUDA solicitada pero no disponible: "+str(exc)) from exc
+        return "cpu", "CUDA no disponible; CPU: "+str(exc)
+
+
+def ajustar(muestras, corte, device="cpu", hilos=2):
     from xgboost import XGBRegressor
     if not muestras or max(m[0] for m in muestras) >= corte:
         raise AssertionError("Entrenamiento incluye resultados de la fecha de prueba")
@@ -189,8 +216,13 @@ def ajustar(muestras, corte):
             model = XGBRegressor(objective="count:poisson", n_estimators=500,
                 learning_rate=.03, max_depth=4, min_child_weight=30, subsample=.8,
                 colsample_bytree=.6, reg_lambda=5., max_delta_step=.7,
-                n_jobs=2, random_state=2019, tree_method="hist")
+                n_jobs=hilos, random_state=2019, tree_method="hist", device=device)
             model.fit(X.loc[ok], y[ok])
+            if device.startswith("cuda") and not dispositivo_real(model).startswith("cuda"):
+                raise RuntimeError("CUDA se desactivo durante entrenamiento. Corrida cancelada para evitar mezclar dispositivos.")
+            # Las inferencias diarias son pequenas y reciben DataFrames CPU.
+            # Evita transferencias CUDA repetidas y advertencias por dispositivos distintos.
+            model.set_params(device="cpu")
             models[e, tipo] = model
         mu = np.array([m[5][e] for m in muestras], dtype=float)[mask].clip(.1)
         y = np.array([m[4][e] for m in muestras], dtype=float)[mask]
@@ -284,7 +316,7 @@ def pronosticar(fixtures, fs, modelos, dc, corte, entrenamiento_hasta):
     return sal
 
 
-def walk(d, inicio=2016, prueba=2019, progreso=None):
+def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2):
     estado, muestras, pred, real, hist = Estado(), [], [], [], []
     week = None
     total = int(d.Date.dt.year.eq(prueba).sum())
@@ -301,7 +333,7 @@ def walk(d, inicio=2016, prueba=2019, progreso=None):
                 corte=fecha
                 if progreso:
                     progreso("reentrenando", len(pred), total, str(fecha.date()))
-                modelos=ajustar(muestras,corte)
+                modelos=ajustar(muestras,corte,device=device,hilos=hilos)
                 dc=ajustar_dc(pd.concat(hist,ignore_index=True),corte)
                 entrenado=max(m[0] for m in muestras)
                 week=w
@@ -369,10 +401,19 @@ def main():
     p.add_argument("--prueba",type=int,default=2019)
     p.add_argument("--salida",default="laboratorio_resultados/2019_walk")
     p.add_argument("--solo-auditar",action="store_true")
+    p.add_argument("--dispositivo",choices=["auto","cpu","cuda"],default="auto")
+    p.add_argument("--hilos",type=int,default=2)
+    p.add_argument("--diagnostico-hardware",action="store_true")
     a=p.parse_args()
     bloquear_red()
     def emitir(tipo, **kw):
         print(json.dumps(dict(tipo=tipo, **kw), ensure_ascii=False), flush=True)
+    if a.hilos < 1 or a.hilos > max(1, os.cpu_count() or 1):
+        raise ValueError("Cantidad de hilos fuera del rango permitido")
+    if a.diagnostico_hardware:
+        device, detalle = seleccionar_dispositivo(a.dispositivo)
+        emitir("hardware", solicitado=a.dispositivo, dispositivo=device, detalle=detalle,hilos=a.hilos)
+        return
     try:
         d,cob=leer_datos(a.datos,a.inicio,a.prueba)
     except CoberturaInsuficiente as exc:
@@ -380,10 +421,13 @@ def main():
         raise
     emitir("auditoria", valido=True, cobertura=cob, errores=[])
     if a.solo_auditar: return
+    device, detalle = seleccionar_dispositivo(a.dispositivo)
+    emitir("hardware", solicitado=a.dispositivo, dispositivo=device, detalle=detalle,hilos=a.hilos)
     out=Path(a.salida)
     out.mkdir(parents=True,exist_ok=False)
     pred,real=walk(d,a.inicio,a.prueba,
-        progreso=lambda etapa,n,total,fecha: emitir("progreso", etapa=etapa,n=n,total=total,fecha=fecha))
+        progreso=lambda etapa,n,total,fecha: emitir("progreso", etapa=etapa,n=n,total=total,fecha=fecha),
+        device=device,hilos=a.hilos)
     emitir("progreso", etapa="evaluando", n=len(pred), total=len(pred), fecha="")
     pred.to_csv(out/"predicciones_congeladas.csv",index=False)
     ph=hash_file(out/"predicciones_congeladas.csv")
@@ -397,6 +441,7 @@ def main():
         alcance="baseline causal reducido; no equivale a las 144 variables",ligas=list(LIGAS),
         cobertura=cob,sha256_datos=hash_file(a.datos),sha256_predicciones=ph,
         n_predicciones=len(pred),bloqueo_red="auditoria Python, no aislamiento SO",
+        hardware=dict(solicitado=a.dispositivo, dispositivo=device, detalle=detalle, hilos=a.hilos, inferencia="cpu"),
         versiones=dict(python=sys.version,pandas=pd.__version__,numpy=np.__version__,
                        scipy=scipy.__version__,xgboost=xgboost.__version__))
     (out/"manifiesto.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding="utf-8")

@@ -33,7 +33,7 @@ st.title("Laboratorio de validación predictiva")
 st.caption("BACKTEST OFFLINE  ·  WALK-FORWARD  ·  SEPARACIÓN TEMPORAL")
 st.info("Benchmark causal reducido. No reutiliza los modelos entrenados actuales ni equivale a validar las 144 variables. "
         "Las métricas aparecen solo cuando se completa una corrida real.")
-config,visual,archivos = st.tabs(["⚙️ Nueva prueba","📊 Resultados visuales","📁 Historial y auditoría"])
+vista=st.radio("Sección",["⚙️ Nueva prueba","📊 Resultados visuales","📁 Historial y auditoría"],horizontal=True,key="lab_vista",label_visibility="collapsed")
 
 
 def cobertura_view(report):
@@ -64,13 +64,15 @@ def cobertura_view(report):
             for e in report["errores"]: st.write("• "+e)
 
 
-def ejecutar(path,inicio,prueba,solo):
+def ejecutar(path,inicio,prueba,solo,modo,hilos,diagnostico=False):
     dest=RUNS/datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     cmd=[sys.executable,"-u",str(ROOT/"laboratorio.py"),"--datos",str(path),
          "--inicio",str(inicio),"--prueba",str(prueba),"--salida",str(dest)]
+    cmd.extend(["--dispositivo",modo,"--hilos",str(hilos)])
     if solo: cmd.append("--solo-auditar")
+    if diagnostico: cmd.append("--diagnostico-hardware")
     env=os.environ.copy()
-    env.update(PYTHONIOENCODING="utf-8",OMP_NUM_THREADS="2",OPENBLAS_NUM_THREADS="2",MKL_NUM_THREADS="2")
+    env.update(PYTHONIOENCODING="utf-8",OMP_NUM_THREADS=str(hilos),OPENBLAS_NUM_THREADS=str(hilos),MKL_NUM_THREADS=str(hilos))
     bar=st.progress(0,text="Verificando datos locales")
     status=st.empty()
     logs=[]
@@ -88,6 +90,9 @@ def ejecutar(path,inicio,prueba,solo):
                     report=msg
                     st.session_state["lab_audit"]=msg
                     status.info("Cobertura revisada; iniciando cálculos." if msg.get("valido") else "Faltan datos históricos.")
+                elif msg.get("tipo")=="hardware":
+                    st.session_state["lab_hardware"]=msg
+                    status.info(f"Entrenamiento: {msg['dispositivo']} · {msg['hilos']} hilos CPU")
                 elif msg.get("tipo")=="progreso":
                     n,total=msg["n"],msg["total"]
                     etapa={"preparando":"Reconstruyendo historial","reentrenando":"Reentrenando modelos",
@@ -101,6 +106,8 @@ def ejecutar(path,inicio,prueba,solo):
     if report is not None: st.session_state["lab_audit"]=report
     if code:
         bar.empty();status.error("Prueba bloqueada o fallida. No se publican métricas parciales.")
+    elif diagnostico:
+        bar.progress(1.,text="Diagnóstico de hardware completado");status.success("Diagnóstico completado.")
     elif solo:
         bar.progress(1.,text="Auditoría completada");status.success("Auditoría completada.")
     elif (dest/"manifiesto.json").is_file():
@@ -113,7 +120,7 @@ def ejecutar(path,inicio,prueba,solo):
         with st.expander("Registro de ejecución",expanded=bool(code)): st.code("\n".join(logs[-100:]))
 
 
-with config:
+if vista.startswith('⚙️'):
     st.subheader("1 · Período y fuente de datos")
     opcion=st.radio("Experimento",["2021–2023 → 2024 (datos del repositorio)",
                                  "2016–2018 → 2019 (requiere histórico adicional)","Personalizado"],
@@ -140,6 +147,19 @@ with config:
     st.markdown("**Protocolo:** predicción diaria → revelar resultados → actualizar historial → reentrenar semanalmente.")
     st.caption("Bloqueo de red del proceso Python obligatorio; para aislamiento de sistema operativo, desconecta la red. "
                "El calendario retrospectivo se considera disponible; no se utilizan alineaciones ni cuotas.")
+    st.subheader("Aceleración de entrenamiento")
+    aa,bb=st.columns(2)
+    modo=aa.selectbox("Dispositivo",["auto","cpu","cuda"],format_func=lambda v:{"auto":"Automático (CUDA o CPU)","cpu":"CPU","cuda":"NVIDIA CUDA (obligatoria)"}[v])
+    max_hilos=max(1,os.cpu_count() or 1)
+    hilos=bb.number_input("Hilos de CPU",min_value=1,max_value=max_hilos,value=min(2,max_hilos),step=1)
+    st.caption("CUDA acelera XGBoost si es compatible; Dixon-Coles, preparación de datos y gráficos conservan CPU. Automático verifica CUDA y usa CPU si no está disponible.")
+    if st.button("Comprobar GPU / CPU"):
+        st.session_state.pop("lab_hardware",None)
+        ejecutar(path,ini,fin,False,modo,int(hilos),diagnostico=True)
+    hw=st.session_state.get("lab_hardware")
+    if hw:
+        st.write("Último dispositivo comprobado: **"+hw["dispositivo"]+"**")
+        st.caption(hw["detalle"])
     valid=ini<fin and path.is_file()
     if not valid: st.warning("No se encontró el CSV o el período no es válido. Selecciona un archivo local existente.")
     a,b=st.columns(2)
@@ -147,7 +167,7 @@ with config:
     run=b.button("Ejecutar prueba offline",type="primary",disabled=not valid,use_container_width=True)
     if aud or run:
         st.session_state.pop("lab_audit",None)
-        ejecutar(path,ini,fin,aud)
+        ejecutar(path,ini,fin,aud,modo,int(hilos))
     st.subheader("2 · Cobertura del histórico")
     if st.session_state.get("lab_audit"):
         st.caption("Última auditoría ejecutada (no necesariamente corresponde a la selección actual).")
@@ -157,6 +177,20 @@ with config:
 
 def runs():
     return sorted([p for p in RUNS.glob("*") if (p/"manifiesto.json").is_file()],reverse=True)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def cargar_corrida(ruta, huella):
+    dest=Path(ruta)
+    m=pd.read_csv(dest/"metricas.csv")
+    p=pd.read_csv(dest/"predicciones_congeladas.csv")
+    real=pd.read_csv(dest/"resultados_reales.csv")
+    cal=pd.read_csv(dest/"calibracion.csv")
+    d=p.merge(real,on=["fecha","liga","local","visita"],validate="one_to_one")
+    d["fecha"]=pd.to_datetime(d["fecha"])
+    d["Partido"]=d.fecha.dt.strftime("%Y-%m-%d")+" · "+d.local+" vs "+d.visita
+    manifest=json.loads((dest/"manifiesto.json").read_text(encoding="utf-8"))
+    return m,d,cal,manifest
 
 
 def color():
@@ -176,24 +210,19 @@ def seleccionar(choices):
     return st.selectbox("Corrida completada",choices,index=idx,format_func=lambda p:labels[p],key="lab_run")
 
 
-with visual:
+if vista.startswith('📊'):
     choices=runs()
     if not choices:
         st.info("Aún no hay pruebas completadas. Ejecuta primero el experimento 2021–2023 → 2024 o aporta el histórico de 2016–2019.")
     else:
         dest=seleccionar(choices)
         try:
-            m=pd.read_csv(dest/"metricas.csv")
-            p=pd.read_csv(dest/"predicciones_congeladas.csv")
-            real=pd.read_csv(dest/"resultados_reales.csv")
-            cal=pd.read_csv(dest/"calibracion.csv")
-            d=p.merge(real,on=["fecha","liga","local","visita"],validate="one_to_one")
-            d["fecha"]=pd.to_datetime(d["fecha"])
-            d["Partido"]=d.fecha.dt.strftime("%Y-%m-%d")+" · "+d.local+" vs "+d.visita
-            manifest=json.loads((dest/"manifiesto.json").read_text(encoding="utf-8"))
+            huella=tuple((dest/n).stat().st_mtime_ns for n in ("metricas.csv","predicciones_congeladas.csv","resultados_reales.csv","calibracion.csv","manifiesto.json"))
+            m,d,cal,manifest=cargar_corrida(str(dest),huella)
         except (OSError,ValueError,KeyError) as e:
             st.error("Corrida inválida: "+str(e));st.stop()
         st.caption(f"Evaluación {manifest['prueba']} · {len(d):,} partidos · benchmark reducido")
+        if manifest.get("hardware"): st.caption("Entrenamiento XGBoost: "+manifest["hardware"]["dispositivo"])
         a,b,c=st.columns(3)
         liga=a.selectbox("Liga",["Todas"]+LIGAS)
         evento=b.selectbox("Evento",list(EVENTOS),format_func=EVENTOS.get)
@@ -269,12 +298,16 @@ with visual:
         detail["Acierto"]=np.where(np.isnan(hit),"Sin dato",np.where(hit==1,"Correcto","Incorrecto"))
         fil=st.radio("Mostrar",["Todos","Correcto","Incorrecto","Sin dato"],horizontal=True)
         shown=detail if fil=="Todos" else detail[detail.Acierto==fil]
-        st.dataframe(shown.drop(columns="Partido"),hide_index=True,use_container_width=True,
+        paginas=max(1,(len(shown)+99)//100)
+        pag=st.selectbox("Página de partidos",list(range(1,paginas+1)),key=f"lab_pag_{liga}_{evento}_{linea}_{model}_{fil}_{paginas}")
+        visible=shown.iloc[(pag-1)*100:pag*100]
+        st.caption(f"{len(shown):,} partidos filtrados · hasta 100 filas por página")
+        st.dataframe(visible.drop(columns="Partido"),hide_index=True,use_container_width=True,
                      column_config={"Confianza":st.column_config.NumberColumn(format="percent")})
         st.download_button("Descargar selección CSV",shown.to_csv(index=False).encode("utf-8-sig"),
                            file_name="detalle_validacion.csv",mime="text/csv")
         if len(shown):
-            label=st.selectbox("Inspeccionar partido",shown.Partido.tolist())
+            label=st.selectbox("Inspeccionar partido",visible.Partido.tolist())
             match=dd[dd.Partido==label].iloc[0]
             st.write(f"**{match.local} vs {match.visita}** · {match.fecha.date()}")
             st.caption(f"Último resultado usado para ajustar modelos: {match.entrenamiento_hasta} · Corte: {match.corte_entrenamiento}")
@@ -290,7 +323,7 @@ with visual:
                 y.metric("Total real",f"{rr:g}" if pd.notna(rr) else "Sin dato")
                 z.metric(f"Prob. más de {linea}",f"{match[f'{model}_{evento}_{linea}']:.1%}")
 
-with archivos:
+if vista.startswith('📁'):
     st.subheader("Auditoría y trazabilidad")
     st.markdown("[Consultar informe de auditoría del proyecto](https://github.com/D4nt3xXxXx/modelo_futbol/blob/main/docs/AUDITORIA_LABORATORIO.md)")
     choices=runs()
