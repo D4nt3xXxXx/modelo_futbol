@@ -36,6 +36,7 @@ if __name__ == '__main__':
                 correr(nb, log)
                 print(f'  listo')
             except SystemExit as e:
+                ok = False
                 print(f'  se detuvo: {e}'); log.write(f'\nSE DETUVO: {e}\n')
             except Exception:
                 ok = False; err = traceback.format_exc()

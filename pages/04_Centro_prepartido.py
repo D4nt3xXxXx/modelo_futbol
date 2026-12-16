@@ -6,6 +6,7 @@ import subprocess
 import pandas as pd
 import streamlit as st
 from prueba_diaria import TZ,load_predictions,load_history,all_markets
+from contexto_prepartido import historia_partidos,perfil_arbitro,perfil_jugadores
 
 ROOT=Path(__file__).resolve().parents[1]
 st.set_page_config(page_title="Centro prepartido",page_icon="📋",layout="wide")
@@ -45,10 +46,33 @@ if ctx:
     for col,k,title in ((a,"local",p.local),(b,"visita",p.visita)):
         with col:
             st.markdown("**"+title+"**")
-            st.caption("Confirmada por fuente" if ctx.get(k+"_confirmado") else "Estimada / sin confirmar")
-            st.dataframe(pd.DataFrame(ctx.get("titulares_"+k,[])),hide_index=True,use_container_width=True)
+            st.caption(("Confirmada por fuente" if ctx.get(k+"_confirmado") else "Estimada / sin confirmar")+" · Formación: "+str(ctx.get("formacion_"+k) or "Sin confirmar"))
+            st.dataframe(pd.DataFrame(ctx.get("titulares_"+k,[])).rename(columns={"nombre":"Jugador","posicion":"Posición","id":"ID fuente"}),hide_index=True,use_container_width=True)
+    with st.expander("Perfil arbitral · últimos 5, 10 y 20 partidos"):
+        try:
+            hp=historia_partidos(ROOT/"datos"/"espn_partidos.csv",ctx["capturado_utc"])
+            eq=pd.read_csv(ROOT/"datos"/"espn_equipos.csv",dtype={"event_id":str,"team_id":str},low_memory=False)
+            arb=perfil_arbitro(hp,eq,ctx.get("arbitro"),p.liga)
+            if arb.empty or not arb.Partidos.gt(0).any():
+                st.info("Sin muestra histórica de este árbitro con identidad exacta.")
+            else:
+                st.dataframe(arb,hide_index=True,use_container_width=True,column_config={
+                    "Promedio árbitro":st.column_config.NumberColumn(format="%.2f"),"Promedio liga":st.column_config.NumberColumn(format="%.2f")})
+                st.caption("Partidos completos anteriores al día de captura. Penaltis ejecutados, no decisiones arbitrales verificadas.")
+        except (OSError,ValueError,KeyError) as exc: st.warning(str(exc))
+    if st.checkbox("Ver rendimiento y carga de los jugadores",value=False):
+        try:
+            hp=historia_partidos(ROOT/"datos"/"espn_partidos.csv",ctx["capturado_utc"])
+            ju=pd.read_csv(ROOT/"datos"/"espn_jugadores.csv",dtype={"event_id":str,"jugador_id":str},low_memory=False)
+            for k,title in (("local",p.local),("visita",p.visita)):
+                st.markdown("**"+title+"**")
+                df=perfil_jugadores(hp,ju,ctx.get("titulares_"+k,[]),ctx["capturado_utc"])
+                if df.empty:st.info("Sin jugadores identificados.")
+                else:st.dataframe(df,hide_index=True,use_container_width=True)
+            st.caption("Rendimiento histórico por 90 minutos; se exige al menos 180 minutos válidos por indicador. No equivale a un diagnóstico de fatiga.")
+        except (OSError,ValueError,KeyError) as exc:st.warning(str(exc))
 else:st.warning("Actualiza pronósticos para guardar árbitro y once titular. Los datos antiguos no acreditan una captura prepartido.")
-st.caption("Lesiones, sanciones, táctica y clima: sin fuente histórica prepartido verificable integrada. No se asume ausencia de lesiones.")
+st.caption("Lesiones, sanciones, táctica detallada y clima: sin fuente histórica prepartido verificable integrada. No se asume ausencia de lesiones.")
 try:
     hist=load_history(ROOT/"datos"/"partidos_cuotas.csv",day)
     d=all_markets(pred[pred.event_id==eid],hist)
