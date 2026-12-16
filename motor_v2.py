@@ -92,6 +92,26 @@ def pesos(P,y):
     return w/w.sum()
 
 
+def ventanas_cronologicas(fechas,corte,validos=None,minimo=60):
+    """Entrenamiento, calibracion y validacion en orden temporal, todo antes del corte.
+
+    Por defecto: calibracion = 180 a 90 dias antes del corte, validacion = ultimos 90 dias.
+    Tras una pausa larga (verano, parones) esas ventanas quedan casi vacias y las corridas V2/V3
+    se caian en agosto. Si tienen menos de ``minimo`` partidos, se usan los ultimos partidos por
+    cantidad: validacion = el 10% mas reciente (min. ``minimo``), calibracion = el 10% anterior."""
+    fechas=pd.DatetimeIndex(fechas)
+    ok=np.ones(len(fechas),bool) if validos is None else np.asarray(validos,bool)
+    a,b=corte-pd.Timedelta(days=180),corte-pd.Timedelta(days=90)
+    train=(fechas<a)&ok;cal=(fechas>=a)&(fechas<b)&ok;val=(fechas>=b)&ok
+    if min(cal.sum(),val.sum())>=minimo:
+        return train,cal,val
+    idx=np.flatnonzero(ok);orden=idx[np.argsort(fechas.values[idx],kind="stable")]
+    k=max(minimo,int(len(orden)*.1))
+    train=np.zeros(len(fechas),bool);cal=train.copy();val=train.copy()
+    val[orden[len(orden)-k:]]=True;cal[orden[max(0,len(orden)-2*k):len(orden)-k]]=True;train[orden[:max(0,len(orden)-2*k)]]=True
+    return train,cal,val
+
+
 def ajustar_clasificadores(muestras,corte,device,hilos,verificar):
     """Entrenar únicamente antes de corte; último semestre previo se usa para calibrar."""
     from sklearn.pipeline import make_pipeline
@@ -110,15 +130,7 @@ def ajustar_clasificadores(muestras,corte,device,hilos,verificar):
     X=pd.DataFrame([m[1] for m in muestras]).replace([np.inf,-np.inf],np.nan)
     y=np.array([m[2] for m in muestras],int)
     ligas=np.array([m[3] for m in muestras])
-    a,b=corte-pd.Timedelta(days=180),corte-pd.Timedelta(days=90)
-    train=fechas<a;cal=(fechas>=a)&(fechas<b);val=fechas>=b
-    if min(cal.sum(),val.sum())<60:
-        # Tras una pausa larga (verano, parones) las ventanas de 90 dias quedan casi vacias y la corrida
-        # se caia en agosto. Se usan entonces los ultimos partidos por cantidad, sin romper el orden temporal:
-        # validacion = el 10% mas reciente (min. 60), calibracion = el 10% anterior, entrenamiento = el resto.
-        orden=np.argsort(fechas.values,kind="stable");pos=np.empty(len(orden),int);pos[orden]=np.arange(len(orden))
-        k=max(60,int(len(orden)*.1))
-        val=pos>=len(orden)-k;cal=(pos>=len(orden)-2*k)&~val;train=pos<len(orden)-2*k
+    train,cal,val=ventanas_cronologicas(fechas,corte)
     if min(train.sum(),cal.sum(),val.sum())<60 or len(np.unique(y[train]))!=3:
         raise ValueError("Histórico insuficiente para calibración cronológica V2")
     modelos={
@@ -148,7 +160,8 @@ def ajustar_clasificadores(muestras,corte,device,hilos,verificar):
         # Solo usar ponderación por liga con muestra razonable; si no, global.
         if mask.sum()>=80:
             ws[liga]=pesos(ps[:,mask],y[val][mask])
-    return modelos,ts,ws,list(X.columns),str(a.date()),str(b.date())
+    # fechas de corte reales (inicio de calibracion y de validacion), que pueden no ser 180/90 dias tras una pausa
+    return modelos,ts,ws,list(X.columns),str(fechas[cal].min().date()),str(fechas[val].min().date())
 
 
 def predecir_clasificadores(modelo,fs,fixtures):
