@@ -37,3 +37,6 @@ Thumbs.db
 /datos/football_data_libre/
 
 /predicciones/contexto_prepartido/
+
+research_local/
+.venv_v2/
