@@ -10,17 +10,29 @@ import altair as alt
 from scipy.stats import nbinom, poisson
 
 PROY = os.environ.get('MODELO_PROY', os.path.dirname(os.path.abspath(__file__)))
+if PROY not in sys.path: sys.path.insert(0, PROY)
+import mercados as MK
+import interfaz as I
+import prueba_diaria as PD
 DATOS = os.path.join(PROY, 'datos'); PRED = os.path.join(PROY, 'predicciones')
 MODELOS = os.path.join(PROY, 'modelos'); LOGS = os.path.join(PROY, 'logs')
 REGISTRO = os.path.join(PRED, 'registro_apuestas.xlsx')
 COL_TZ = timezone(timedelta(hours=-5))
-MERCADOS = ['goles', 'corners', 'amarillas', 'faltas']
-NOMBRE = {'goles': 'Goles', 'corners': 'Córners', 'amarillas': 'Amarillas', 'faltas': 'Faltas'}
-LINEAS_DEF = {'goles': [1.5, 2.5, 3.5], 'corners': [8.5, 9.5, 10.5, 11.5], 'amarillas': [3.5, 4.5, 5.5], 'faltas': [20.5, 22.5, 24.5, 26.5]}
+# Mercados de la sección 12 (mercados.py); el modelo activo puede traer menos (se usa lo que haya en config.json)
+MERCADOS = list(MK.OBJETIVOS)
+ORIGINALES = ['goles', 'corners', 'amarillas', 'faltas']        # columnas que se muestran por defecto en las tablas
+NOMBRE = {y: MK.nombre(y) for y in MERCADOS}
+CORTO = {'goles': 'Goles', 'corners': 'Córners', 'amarillas': 'Amarillas', 'rojas': 'Rojas', 'faltas': 'Faltas',
+         'tiros': 'Remates', 'a_puerta': 'Al arco'}
+LINEAS_DEF = MK.LINEAS
 USUARIO = ['cuota_casa', 'monto', 'casa', 'nota']
-RCOLS = ['r_goles_local', 'r_goles_visita', 'r_corners', 'r_amarillas', 'r_faltas']
+RCOLS = ['r_goles_local', 'r_goles_visita'] + [f'r_{y}' for y in MERCADOS if y != 'goles']
 MANUAL = os.path.join(PRED, 'resultados_manuales.csv')
-LINEA_PRINCIPAL = {'goles': 2.5, 'corners': 9.5, 'amarillas': 4.5, 'faltas': 22.5}
+LINEA_PRINCIPAL = MK.LINEA_PRINCIPAL
+ETIQ_REGISTRO = {'monto': 'Unidades (simuladas)', 'ganancia': 'Resultado (unidades)', 'cuota_casa': 'Cuota anotada',
+                 'cuota_justa': 'Cuota teórica (1/prob.)', 'prob_modelo': 'Probabilidad del modelo', 'valor_esperado': 'Valor esperado',
+                 'hay_valor': '¿Valor?', 'casa': 'Casa / fuente de la cuota', 'nota': 'Nota', 'fecha': 'Fecha', 'liga': 'Competición',
+                 'partido': 'Partido', 'mercado': 'Mercado', 'linea': 'Línea', 'lado': 'Lado', 'resultado': 'Resultado'}
 
 st.set_page_config(page_title='Modelo de fútbol', page_icon='⚽', layout='wide')
 st.markdown("""<style>
@@ -41,13 +53,40 @@ def config_modelo():
     try: return json.load(open(os.path.join(MODELOS, 'config.json')))
     except FileNotFoundError: return {'alfa': {m: 0.01 for m in MERCADOS}, 'lineas': LINEAS_DEF}
 
+@st.cache_data(ttl=300)
+def partidos_espn():
+    ep = leer_csv(os.path.join(DATOS, 'espn_partidos.csv'), dtype={'event_id': str})
+    if ep is None: return None
+    ep['fecha_utc'] = pd.to_datetime(ep['fecha_utc'], utc=True, format='mixed')
+    return ep
+
+@st.cache_data(ttl=600)
+def validacion_1x2():
+    for ruta in (os.path.join(MODELOS, 'backtest_eventos.csv'), os.path.join(DATOS, 'backtest_eventos.csv')):
+        bt = leer_csv(ruta, low_memory=False)
+        if bt is not None: return I.validacion_1x2(bt)
+    return {}
+
+@st.cache_data(ttl=600, show_spinner=False)
+def historico_fd(dia):
+    return PD.load_history(os.path.join(DATOS, 'partidos_cuotas.csv'), dia)
+
+def estado_linea(liga, y, ln):
+    """Estado de validación de una línea en la liga del partido (o en total)."""
+    return I.validacion_seleccion(config_modelo(), liga, y, ln)
+
+def mercados_activos():
+    """Mercados que trae el modelo activo, en el orden de la sección 12."""
+    lin = config_modelo().get('lineas', LINEAS_DEF)
+    return [y for y in MERCADOS if y in lin]
+
 @st.cache_data(ttl=30)
 def historial():
     h = leer_csv(os.path.join(PRED, 'historial_predicciones.csv'), dtype={'event_id': str})
     if h is None or h.empty: return None
     h = h[h['event_id'] != 'event_id'].copy()
     for c in h.columns:
-        if c.startswith(('p_', 'goles_', 'corners_', 'amarillas_', 'faltas_')) and not c.endswith('_rango'):
+        if c.startswith(('p_',) + tuple(f'{y}_' for y in MERCADOS)) and not c.endswith('_rango'):
             h[c] = pd.to_numeric(h[c], errors='coerce')
     h['fecha_utc'] = pd.to_datetime(h['fecha_utc'], utc=True, format='mixed')
     h['generado_dt'] = pd.to_datetime(h['generado'], format='%Y-%m-%d_%H%M').dt.tz_localize(COL_TZ).dt.tz_convert('UTC')
@@ -67,12 +106,12 @@ def archivo():
     ep = leer_csv(os.path.join(DATOS, 'espn_partidos.csv'), dtype={'event_id': str})
     eq = leer_csv(os.path.join(DATOS, 'espn_equipos.csv'), dtype={'event_id': str})
     if ep is not None and eq is not None:
-        tot = eq.groupby('event_id').agg(r_corners=('wonCorners', 'sum'), r_amarillas=('yellowCards', 'sum'), r_faltas=('foulsCommitted', 'sum'),
-                                         completas=('stats_completas', 'min') if 'stats_completas' in eq else ('wonCorners', 'size'))
+        aggs = {f'r_{y}': (col, 'sum') for y, col in MK.ESPN.items() if col in eq}
+        tot = eq.groupby('event_id').agg(**aggs, completas=('stats_completas', 'min') if 'stats_completas' in eq else ('wonCorners', 'size'))
         e = ep.drop_duplicates('event_id').set_index('event_id')[['goles_local', 'goles_visita']].rename(
             columns={'goles_local': 'r_goles_local', 'goles_visita': 'r_goles_visita'}).join(tot)
-        if 'stats_completas' in eq: e.loc[e['completas'] == 0, ['r_corners', 'r_amarillas', 'r_faltas']] = np.nan
-        real.update(e[RCOLS].apply(pd.to_numeric, errors='coerce'))
+        if 'stats_completas' in eq: e.loc[e['completas'] == 0, list(aggs)] = np.nan
+        real.update(e[[c for c in RCOLS if c in e]].apply(pd.to_numeric, errors='coerce'))
     for ruta in [os.path.join(PRED, 'predicciones_y_resultados.csv'), os.path.join(DATOS, 'resultados_copas.csv'), MANUAL]:
         x = leer_csv(ruta, dtype={'event_id': str})        # despues de ESPN: seguimiento (copas, Football-Data) y a mano
         if x is not None and len(x):
@@ -94,10 +133,20 @@ def archivo():
 
 def prob_linea(r, mercado, linea, lado):
     """Probabilidad del modelo para cualquier linea (mas/menos), 1X2 o ambos marcan."""
-    alfa = config_modelo()['alfa']
+    cfg = config_modelo(); alfa = cfg['alfa']
     mercado = str(mercado).lower(); lado = str(lado).lower()
+    try:                                                    # línea calculada por el cuaderno 7: se usa tal cual
+        guardada = r.get(f'p_{mercado}_mas_{float(linea):g}')
+    except (TypeError, ValueError):
+        guardada = None
+    if guardada is not None and pd.notna(guardada):
+        return float(guardada if lado.startswith('m') and lado != 'menos' else 1 - guardada)
+    if mercado in ('corners_local', 'corners_visita'):     # córners de un equipo: dispersión por equipo
+        mu = max(float(r[mercado]), 0.05); ln = float(linea)
+        p = float(MK.p_mas_de(mu, ln, cfg.get('alfa_equipo', {}).get('corners', alfa.get('corners'))))
+        return p if lado.startswith('m') and lado != 'menos' else 1 - p
     if mercado in MERCADOS:
-        mu = max(float(r[f'{mercado}_total']), 0.05); a = alfa[mercado]; ln = float(linea)
+        mu = max(float(r[f'{mercado}_total']), 0.05); a = alfa.get(mercado, 0.0); ln = float(linea)
         if a > 1e-4: rr = 1 / a; p = nbinom.sf(np.floor(ln), rr, rr / (rr + mu))
         else: p = poisson.sf(np.floor(ln), mu)
         return float(p if lado.startswith('m') and lado != 'menos' else 1 - p)
@@ -105,12 +154,7 @@ def prob_linea(r, mercado, linea, lado):
     if mercado == 'ambos_marcan': return float(r['p_ambos_marcan'] if lado in ('si', 'sí') else 1 - r['p_ambos_marcan'])
     return np.nan
 
-DIAS_ES = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
-MESES_ES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-def fecha_es(t, hora=True):
-    t = pd.Timestamp(t)
-    base = f"{DIAS_ES[t.weekday()]} {t.day} {MESES_ES[t.month - 1]}"
-    return base + (f" {t.strftime('%I:%M %p').lstrip('0').replace('AM', 'a. m.').replace('PM', 'p. m.')}" if hora else '')
+fecha_es = I.fecha_es
 
 def chip(texto, clase): return f'<span class="chip {clase}">{texto}</span>'
 
@@ -119,9 +163,13 @@ def ultimo_log():
     return logs[-1] if logs else None
 
 def guardar_registro(df):
+    import almacen     # escritura atómica: si algo falla, el Excel anterior queda intacto
+    almacen.escribir_atomico(lambda tmp: _escribir_registro(df, tmp), REGISTRO)
+
+def _escribir_registro(df, ruta):
     from openpyxl.utils import get_column_letter
     from openpyxl.styles import PatternFill, Font
-    with pd.ExcelWriter(REGISTRO, engine='openpyxl') as w:
+    with pd.ExcelWriter(ruta, engine='openpyxl') as w:
         df.to_excel(w, index=False, sheet_name='registro')
         ws = w.sheets['registro']; ws.freeze_panes = 'E2'; ws.auto_filter.ref = ws.dimensions
         anchos = {'event_id': 11, 'fecha': 17, 'liga': 15, 'partido': 34, 'mercado': 13, 'linea': 7, 'lado': 8, 'nota': 30}
@@ -159,12 +207,9 @@ def correr(cuadernos, entorno=None, titulo=''):
     resumen_ejecucion(inicio)
 
 # ---------------------------------------------------------------- barra lateral: ejecuciones
+import navegacion
+navegacion.barra()
 with st.sidebar:
-    st.page_link('pages/01_Laboratorio_predictivo.py', label='Laboratorio predictivo', icon='🧪')
-    st.page_link('pages/02_Cuotas_y_boletos.py', label='Cuotas y boletos de prueba', icon='🎟️')
-    st.page_link('pages/04_Centro_prepartido.py', label='Centro prepartido', icon='📋')
-    st.page_link('pages/03_Prueba_diaria.py', label='Probabilidades y simulación', icon='📊')
-
     st.header('⚽ Modelo de fútbol')
     st.caption('Premier League · LaLiga · Ligue 1 · copas y supercopas')
     st.subheader('Ejecutar')
@@ -172,7 +217,7 @@ with st.sidebar:
                  help='Baja resultados nuevos, predice los próximos 7 días y actualiza el seguimiento (~5 min).'):
         correr(['07_prediccion_jornada.ipynb', '08_seguimiento.ipynb'], titulo='Actualizando y prediciendo')
     if st.button('🧠 Reentrenar modelos', width='stretch',
-                 help='Recalcula variables y reentrena con los partidos nuevos (~10 min). Recomendado 1 vez por semana.'):
+                 help='Recalcula variables y reentrena con los partidos nuevos (~10 min). El modelo nuevo solo reemplaza al actual si mejora.'):
         correr(['08_seguimiento.ipynb', '07_prediccion_jornada.ipynb'], {'MODELO_REENTRENAR': '1'}, titulo='Reentrenando')
     with st.expander('Más opciones'):
         if st.button('📊 Solo seguimiento', width='stretch'):
@@ -184,24 +229,34 @@ with st.sidebar:
     st.divider()
     if log:
         t = datetime.fromtimestamp(os.path.getmtime(log))
-        st.markdown(f'<span class="small">Última ejecución: {fecha_es(t)}</span>', unsafe_allow_html=True)
+        st.markdown(f'<span class="small">Última ejecución: {fecha_es(t)} ({I.hace(t)})</span>', unsafe_allow_html=True)
         with st.expander('Ver registro de la última ejecución'):
             txt = open(log, encoding='utf-8', errors='replace').read()
             st.code(txt[-6000:] if len(txt) > 6000 else txt, language=None)
-    st.markdown('<span class="small">Automático: predicción diaria 6:45 a. m. · reentrenamiento lunes 5:30 a. m. '
-                '(con el computador encendido).</span>', unsafe_allow_html=True)
+    st.markdown('<span class="small">Automático: predicción cada 3 h desde las 2:00 a. m. · seguimiento 11:00 p. m. · '
+                'auditoría y respaldo 11:40 p. m. · reentrenamiento lunes 3:30 a. m. Si el computador estaba apagado, '
+                'corre al encenderlo. Estado en el Centro de control.</span>', unsafe_allow_html=True)
     if st.button('↻ Recargar datos', width='stretch'): st.cache_data.clear(); st.rerun()
 
 h = historial()
 st.title("Centro de análisis de fútbol")
-st.caption("1. Actualiza los datos · 2. Analiza partidos · 3. Comprueba los resultados")
-a,b,c=st.columns(3)
-a.page_link("pages/04_Centro_prepartido.py",label="1 · Contexto prepartido",icon="📋")
-b.page_link("pages/03_Prueba_diaria.py",label="2 · Probabilidades y simulación",icon="📊")
-c.page_link("pages/01_Laboratorio_predictivo.py",label="3 · Validación V1 / V2 / V3",icon="🧪")
-seccion=st.radio("Vista",["Próximos partidos","Predicciones y resultados","Seguimiento","El modelo","Registro histórico"],horizontal=True,label_visibility="collapsed")
+st.caption("1. Revisa el estado · 2. Analiza partidos y mercados · 3. Comprueba los resultados")
+a,b,c,d=st.columns(4)
+a.page_link("pages/00_Centro_de_control.py",label="Centro de control",icon="🛰️")
+b.page_link("pages/04_Centro_prepartido.py",label="Contexto prepartido",icon="📋")
+c.page_link("pages/03_Prueba_diaria.py",label="Estadísticas por mercado",icon="📊")
+d.page_link("pages/05_Validacion_del_modelo.py",label="Validación del modelo",icon="✅")
+seccion=st.radio("Vista",["Próximos partidos","Predicciones y resultados","Seguimiento","El modelo","Registro virtual"],horizontal=True,label_visibility="collapsed")
 
 # ---------------------------------------------------------------- 1. proximos partidos
+def muestra_equipos(prox):
+    """Partidos de liga del local en casa y del visitante fuera en la base de ESPN (para avisar si son pocos)."""
+    ep = partidos_espn()
+    if ep is None: return pd.Series(np.nan, index=prox.index), pd.Series(np.nan, index=prox.index)
+    jug = ep.dropna(subset=['goles_local'])
+    casa, fuera = jug['local'].value_counts(), jug['visita'].value_counts()
+    return prox['local'].map(casa).fillna(0), prox['visita'].map(fuera).fillna(0)
+
 if seccion=="Próximos partidos":
     if h is None:
         st.info('Todavía no hay predicciones. Dale **Actualizar y predecir** en la barra de la izquierda.')
@@ -210,95 +265,192 @@ if seccion=="Próximos partidos":
         ult = h.sort_values('generado_dt').groupby('event_id').tail(1)
         prox = ult[ult['fecha_utc'] > ahora - pd.Timedelta(hours=2)].sort_values('fecha_utc')
         if prox.empty:
-            st.info('No hay partidos próximos en las predicciones guardadas. Dale **Actualizar y predecir**.')
+            st.info('No hay partidos próximos en las predicciones guardadas. Dale **Actualizar y predecir**. '
+                    'Si acabas de hacerlo, puede que no haya partidos en los próximos 7 días (pausa de liga).')
         else:
             gen = prox['generado_dt'].max().tz_convert(COL_TZ)
-            c1, c2, c3 = st.columns([2, 2, 3])
-            comps = c1.multiselect('Competición', sorted(prox['competicion'].unique()), default=sorted(prox['competicion'].unique()))
+            c1, c2, c3 = st.columns([2, 2, 1.6])
+            comps = c1.multiselect('Competición', sorted(prox['competicion'].unique()), placeholder='Todas')
             prox['dia'] = prox['hora_col'].map(lambda t: fecha_es(t, False))
             dias = list(dict.fromkeys(prox.sort_values('fecha_utc')['dia']))
-            dias_sel = c2.multiselect('Día', dias, default=dias)
-            c3.markdown(f'<br><span class="small">Predicción generada: {fecha_es(gen)} · '
-                        f'{int((prox["titulares"] == "confirmadas").sum())} de {len(prox)} con titulares confirmadas</span>', unsafe_allow_html=True)
-            v = prox[prox['competicion'].isin(comps) & prox['dia'].isin(dias_sel)]
-            tabla = pd.DataFrame({
-                'Hora (COL)': v['hora_col'].map(fecha_es), 'Competición': v['competicion'], 'Partido': v['partido'],
-                'Titulares': v['titulares'], 'Local %': v['p_local'] * 100, 'Empate %': v['p_empate'] * 100, 'Visita %': v['p_visita'] * 100,
-                'Goles': v['goles_total'], '+2.5 goles %': v['p_goles_mas_2.5'] * 100, 'Córners': v['corners_total'],
-                '+9.5 córn. %': v['p_corners_mas_9.5'] * 100, 'Amarillas': v['amarillas_total'], '+4.5 amar. %': v['p_amarillas_mas_4.5'] * 100,
-                'Faltas': v['faltas_total'], '+22.5 faltas %': v['p_faltas_mas_22.5'] * 100})
-            pct = st.column_config.ProgressColumn(format='%.0f%%', min_value=0, max_value=100)
-            num = st.column_config.NumberColumn(format='%.1f')
-            st.dataframe(tabla, hide_index=True, width='stretch', height=min(38 * (len(tabla) + 1), 520),
-                         column_config={**{c: pct for c in tabla.columns if c.endswith('%')}, **{c: num for c in ['Goles', 'Córners', 'Amarillas', 'Faltas']}})
+            dias_sel = c2.multiselect('Día', dias, placeholder='Todos')
+            equipo = c3.text_input('Equipo', placeholder='Ej: Arsenal')
+            v = prox.copy()
+            if comps: v = v[v['competicion'].isin(comps)]
+            if dias_sel: v = v[v['dia'].isin(dias_sel)]
+            if equipo: v = v[v['partido'].str.contains(equipo, case=False, na=False)]
+            n_casa, n_fuera = muestra_equipos(v)
+            escasos = (n_casa < I.MUESTRA_MINIMA) | (n_fuera < I.MUESTRA_MINIMA)
+            escasos_id = dict(zip(v['event_id'], escasos))
+            st.markdown(f'<span class="small">Predicción generada: {fecha_es(gen)} ({I.hace(gen.tz_localize(None))}) · '
+                        f'{int((v["titulares"] == "confirmadas").sum())} de {len(v)} con titulares confirmadas · '
+                        f'probabilidades estimadas por el modelo, no garantizadas</span>', unsafe_allow_html=True)
+            if v.empty:
+                st.info('Ningún partido cumple los filtros.')
+            else:
+                esp = {CORTO[y]: v[f'{y}_total'] for y in ['goles', 'corners', 'amarillas', 'faltas', 'tiros'] if f'{y}_total' in v}
+                tabla = pd.DataFrame({
+                    'Hora (COL)': v['hora_col'].map(fecha_es), 'Competición': v['competicion'],
+                    'Partido': np.where(escasos, '⚠️ ', '') + v['partido'],
+                    '1 %': v['p_local'] * 100, 'X %': v['p_empate'] * 100, '2 %': v['p_visita'] * 100, **esp})
+                pct = st.column_config.NumberColumn(format='%.0f%%', width=52)
+                num = st.column_config.NumberColumn(format='%.1f', width=66)
+                st.dataframe(tabla, hide_index=True, width='stretch', height=min(38 * (len(tabla) + 1), 520),
+                             column_config={**{c: pct for c in tabla.columns if c.endswith('%')}, **{c: num for c in esp},
+                                            'Hora (COL)': st.column_config.TextColumn(width=140),
+                                            'Competición': st.column_config.TextColumn(width=115),
+                                            'Partido': st.column_config.TextColumn(width=250)})
+                st.caption('1 / X / 2 = probabilidad de que gane el local, empate o gane el visitante. Goles, Córners, Amarillas, Faltas y '
+                           'Remates = cantidad **esperada** en el partido (90 minutos). Las probabilidades de cada línea están en el detalle. '
+                           f'⚠️ = el local tiene menos de {I.MUESTRA_MINIMA} partidos en casa o el visitante menos de {I.MUESTRA_MINIMA} fuera en la base: '
+                           'las estimaciones se apoyan en poca información.')
+                c_csv, c_xl, _ = st.columns([1, 1, 3])
+                c_csv.download_button('⬇️ CSV', tabla.to_csv(index=False).encode('utf-8-sig'), 'proximos_partidos.csv', 'text/csv', width='stretch')
+                c_xl.download_button('⬇️ Excel', data=(lambda b: (tabla.to_excel(b, index=False, sheet_name='proximos'), b.getvalue())[1])(io.BytesIO()),
+                                     file_name='proximos_partidos.xlsx', width='stretch',
+                                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
 
-            st.subheader('Detalle del partido')
-            elegido = st.selectbox('Partido', v['event_id'], format_func=lambda e: f"{v.set_index('event_id').loc[e, 'partido']}  ·  "
-                                   f"{fecha_es(v.set_index('event_id').loc[e, 'hora_col'])}  ·  {v.set_index('event_id').loc[e, 'competicion']}")
-            if elegido:
-                r = v.set_index('event_id').loc[elegido]
-                chips = chip('Titulares ' + r['titulares'], 'ok' if r['titulares'] == 'confirmadas' else 'warn')
-                arb = r.get('arbitro', 'sin confirmar')
-                chips += chip('Árbitro: ' + (str(arb) if pd.notna(arb) else 'sin confirmar'), 'ok' if pd.notna(arb) and arb != 'sin confirmar' else 'warn')
-                if 'copa' in str(r['competicion']).lower() or 'cup' in str(r['competicion']).lower() or 'shield' in str(r['competicion']).lower():
-                    chips += chip('Copa: los equipos suelen rotar', 'warn')
-                st.markdown(chips, unsafe_allow_html=True)
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric(f"Gana {r['local']}", f"{r['p_local']:.0%}"); m2.metric('Empate', f"{r['p_empate']:.0%}")
-                m3.metric(f"Gana {r['visita']}", f"{r['p_visita']:.0%}"); m4.metric('Ambos marcan', f"{r['p_ambos_marcan']:.0%}")
-                st.markdown(f"<span class='small'>Marcadores más probables: {r['marcadores_probables']}</span>", unsafe_allow_html=True)
-                cols = st.columns(4)
-                for col, y in zip(cols, MERCADOS):
-                    with col:
-                        st.markdown(f"**{NOMBRE[y]}**")
-                        st.markdown(f"Esperado **{r[f'{y}_total']:.1f}**  <span class='small'>(local {r[f'{y}_local']:.1f} · visita {r[f'{y}_visita']:.1f})</span><br>"
-                                    f"<span class='small'>Rango probable: {r[f'{y}_rango']}</span>", unsafe_allow_html=True)
-                        lin = pd.DataFrame([{'Línea': f'+{ln}', 'Más': prob_linea(r, y, ln, 'mas'), 'Menos': prob_linea(r, y, ln, 'menos')}
-                                            for ln in config_modelo().get('lineas', LINEAS_DEF)[y]])
-                        largo = lin.melt('Línea', var_name='Lado', value_name='p')
-                        ch = alt.Chart(largo).mark_bar().encode(
-                            y=alt.Y('Línea:N', sort=None, title=None, axis=alt.Axis(labelOverlap=False)),
-                            x=alt.X('p:Q', stack='normalize', axis=alt.Axis(format='%', title=None, tickCount=5)),
-                            color=alt.Color('Lado:N', scale=alt.Scale(domain=['Más', 'Menos'], range=['#2e86de', '#a4b0be']), legend=None),
-                            tooltip=['Línea', 'Lado', alt.Tooltip('p:Q', format='.0%')]).properties(height=44 * len(lin))
-                        txt = alt.Chart(lin).mark_text(align='left', dx=4, color='white').encode(
-                            y=alt.Y('Línea:N', sort=None), x=alt.value(0), text=alt.Text('Más:Q', format='.0%'))
-                        st.altair_chart(ch + txt, width='stretch')
+                st.subheader('Detalle del partido')
+                vi = v.set_index('event_id')
+                elegido = st.selectbox('Partido', v['event_id'], format_func=lambda e: f"{vi.loc[e, 'partido']}  ·  "
+                                       f"{fecha_es(vi.loc[e, 'hora_col'])}  ·  {vi.loc[e, 'competicion']}")
+                if elegido:
+                    r = vi.loc[elegido]
+                    liga = r['liga']
+                    chips = chip('Titulares ' + r['titulares'], 'ok' if r['titulares'] == 'confirmadas' else 'warn')
+                    arb = r.get('arbitro', 'sin confirmar')
+                    chips += chip('Árbitro: ' + (str(arb) if pd.notna(arb) else 'sin confirmar'), 'ok' if pd.notna(arb) and arb != 'sin confirmar' else 'warn')
+                    if 'copa' in str(r['competicion']).lower() or 'cup' in str(r['competicion']).lower() or 'shield' in str(r['competicion']).lower():
+                        chips += chip('Copa: los equipos suelen rotar', 'warn')
+                    if escasos_id.get(elegido, False):
+                        chips += chip('Poca información histórica de un equipo', 'warn')
+                    st.markdown(chips, unsafe_allow_html=True)
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric(f"Gana {r['local']}", f"{r['p_local']:.0%}"); m2.metric('Empate', f"{r['p_empate']:.0%}")
+                    m3.metric(f"Gana {r['visita']}", f"{r['p_visita']:.0%}"); m4.metric('Ambos marcan', f"{r['p_ambos_marcan']:.0%}")
+                    st.markdown(f"<span class='small'>Marcadores más probables: {r['marcadores_probables']} · "
+                                f"Resultado 1X2: {I.validacion_seleccion(config_modelo(), liga, '1X2', None, validacion_1x2())} en el backtest</span>",
+                                unsafe_allow_html=True)
 
-                st.markdown('##### Calculadora de valor')
-                k1, k2, k3, k4, k5 = st.columns([1.3, 1, 1, 1, 2])
-                mk = k1.selectbox('Mercado', ['corners', 'amarillas', 'faltas', 'goles', '1X2', 'ambos_marcan'], key='calc_m',
-                                  format_func=lambda x: NOMBRE.get(x, x))
-                if mk in MERCADOS:
-                    ln = k2.number_input('Línea', value=float(LINEAS_DEF[mk][1]), step=1.0, key='calc_l')
-                    lado = k3.selectbox('Lado', ['Mas', 'Menos'], key='calc_s')
-                elif mk == '1X2':
-                    ln = ''; lado = k3.selectbox('Lado', ['Local', 'Empate', 'Visita'], key='calc_s1'); k2.write('')
-                else:
-                    ln = ''; lado = k3.selectbox('Lado', ['Si', 'No'], key='calc_s2'); k2.write('')
-                cuota = k4.number_input('Cuota de la casa', min_value=1.01, value=1.90, step=0.05, key='calc_c')
-                p = prob_linea(r, mk, ln, lado); ev = p * cuota - 1
-                clase = 'ok' if ev > 0.05 else ('warn' if ev > 0 else 'bad')
-                k5.markdown(f"<br>Modelo: **{p:.1%}** · cuota justa **{1 / p:.2f}**<br>"
-                            + chip(f"Valor esperado {ev:+.1%} · " + ('HAY VALOR' if ev > 0.05 else 'poco valor' if ev > 0 else 'SIN VALOR'), clase),
-                            unsafe_allow_html=True)
-                with st.form('agregar', clear_on_submit=True):
-                    a1, a2, a3 = st.columns([1, 1, 2])
-                    monto = a1.number_input('Monto apostado (0 = solo anotar la cuota)', min_value=0.0, value=0.0, step=1000.0)
-                    casa = a2.text_input('Casa de apuestas')
-                    nota = a3.text_input('Nota (opcional)')
-                    if st.form_submit_button('➕ Guardar en el registro de apuestas'):
-                        try:
-                            reg = pd.read_excel(REGISTRO, dtype={'event_id': str}) if os.path.exists(REGISTRO) else pd.DataFrame()
-                            fila = {'event_id': elegido, 'fecha': r['hora_col'].strftime('%Y-%m-%d %H:%M'), 'liga': r['competicion'],
-                                    'partido': r['partido'], 'mercado': mk, 'linea': ln, 'lado': lado, 'prob_modelo': round(p, 3),
-                                    'cuota_justa': round(1 / p, 2), 'cuota_casa': cuota, 'hay_valor': 'SI' if ev > .05 else ('poco' if ev > 0 else 'NO'),
-                                    'valor_esperado': round(ev, 3), 'monto': monto if monto > 0 else np.nan, 'casa': casa, 'resultado': 'Pendiente',
-                                    'ganancia': np.nan, 'nota': nota}
-                            reg = pd.concat([reg, pd.DataFrame([fila])], ignore_index=True)
-                            guardar_registro(reg); st.success('Guardado en el registro.')
-                        except PermissionError:
-                            st.error('El Excel del registro está abierto. Ciérralo y vuelve a intentar.')
+                    # historial reciente de cada equipo
+                    ep = partidos_espn()
+                    hcols = st.columns(2)
+                    for col, eq_, cond in ((hcols[0], r['local'], 'local'), (hcols[1], r['visita'], 'visitante')):
+                        hr = I.historial_reciente(ep, eq_, r['fecha_utc'])
+                        with col:
+                            st.markdown(f"**{eq_}** · últimos partidos: {I.racha(hr)}")
+                            if len(hr):
+                                hr['Fecha'] = hr['fecha'].dt.tz_convert(COL_TZ).map(
+                                    lambda t: fecha_es(t, False) + (f' {t.year}' if (r['fecha_utc'] - t).days > 150 else ''))
+                                st.dataframe(hr.rename(columns={'condicion': 'Condición', 'rival': 'Rival', 'competicion': 'Competición',
+                                                                'marcador': 'Marcador', 'resultado': 'G/E/P'})[
+                                    ['Fecha', 'Condición', 'Rival', 'Competición', 'Marcador', 'G/E/P']], hide_index=True, width='stretch')
+                            else:
+                                st.caption('Sin partidos anteriores en la base.')
+
+                    # probabilidades por línea (más y menos), todas las del modelo activo
+                    cfg = config_modelo()
+                    bloques = [(y, f'{y}_total', NOMBRE[y], cfg.get('lineas', LINEAS_DEF)[y]) for y in mercados_activos()]
+                    for y, lns in cfg.get('lineas_equipo', {}).items():
+                        for lado in ('local', 'visita'):
+                            if f'{y}_{lado}' in r: bloques.append((f'{y}_{lado}', f'{y}_{lado}', MK.nombre(y, lado), lns))
+                    sel_m = st.multiselect('Mercados', [b[0] for b in bloques], format_func=lambda k: dict((b[0], b[2]) for b in bloques)[k],
+                                           placeholder='Todos los mercados')
+                    bloques = [b for b in bloques if not sel_m or b[0] in sel_m]
+                    sin_dato = [b[2] for b in bloques if pd.isna(r.get(b[1]))]
+                    bloques = [b for b in bloques if pd.notna(r.get(b[1]))]
+                    if sin_dato:
+                        st.info('Esta predicción se hizo con una versión anterior del modelo y no trae: ' + ', '.join(sin_dato) +
+                                '. Aparecerán en la próxima actualización.')
+                    for fila in range(0, len(bloques), 3):
+                        cols = st.columns(3)
+                        for col, (y, col_esp, titulo, lineas) in zip(cols, bloques[fila:fila + 3]):
+                            with col:
+                                st.markdown(f"**{titulo}**")
+                                detalle = (f"<span class='small'>(local {r[f'{y}_local']:.1f} · visita {r[f'{y}_visita']:.1f})</span>"
+                                           if f'{y}_local' in r and y in MERCADOS else '')
+                                rango = r.get(f'{y}_rango')
+                                st.markdown(f"Esperado **{r[col_esp]:.1f}** {detalle}" +
+                                            (f"<br><span class='small'>Rango probable: {rango}</span>" if pd.notna(rango) else ''), unsafe_allow_html=True)
+                                lin = pd.DataFrame([{'Línea': f'{ln:g}', 'Más': prob_linea(r, y, ln, 'mas'), 'Menos': prob_linea(r, y, ln, 'menos'),
+                                                     'Validación': estado_linea(liga, y, ln)} for ln in lineas])
+                                lin['Línea'] = [l + ('' if v_.startswith('Validado') else ' ⚠') for l, v_ in zip(lin['Línea'], lin['Validación'])]
+                                largo = lin.melt(['Línea', 'Validación'], value_vars=['Más', 'Menos'], var_name='Lado', value_name='p')
+                                ch = alt.Chart(largo).mark_bar().encode(
+                                    y=alt.Y('Línea:N', sort=None, title=None, axis=alt.Axis(labelOverlap=False)),
+                                    x=alt.X('p:Q', stack='normalize', axis=alt.Axis(format='%', title=None, tickCount=5)),
+                                    color=alt.Color('Lado:N', scale=alt.Scale(domain=['Más', 'Menos'], range=['#2e86de', '#a4b0be']), legend=None),
+                                    tooltip=['Línea', 'Lado', alt.Tooltip('p:Q', format='.0%'), 'Validación']).properties(height=36 * len(lin))
+                                txt_mas = alt.Chart(lin).mark_text(align='left', dx=4, color='white').encode(
+                                    y=alt.Y('Línea:N', sort=None), x=alt.value(0), text=alt.Text('Más:Q', format='.0%'))
+                                txt_menos = alt.Chart(lin.assign(uno=1.0)).mark_text(align='right', dx=-4, color='#1e272e').encode(
+                                    y=alt.Y('Línea:N', sort=None), x=alt.X('uno:Q'), text=alt.Text('Menos:Q', format='.0%'))
+                                st.altair_chart(ch + txt_mas + txt_menos, width='stretch')
+                    st.caption('Azul = más de la línea · gris = menos. ⚠ = la línea no está validada en esta liga '
+                               '(no mejora al menos 1 % frente a la frecuencia histórica); úsala con cautela.')
+
+                    with st.expander('📋 Estadísticas por mercado de este partido (frecuencias de localía, muestra, fuente y validación)'):
+                        hist_fd = historico_fd(r['hora_col'].date())
+                        uno = h[(h['event_id'] == elegido)].sort_values('generado_dt').tail(1).copy()
+                        uno['generado_utc'] = uno['generado_dt']
+                        est = I.enriquecer(PD.all_markets(uno, hist_fd), cfg, validacion_1x2(), {elegido: liga})
+                        if est is None or est.empty:
+                            st.caption('Sin datos para este partido.')
+                        else:
+                            if sel_m: est = est[est['mercado'].isin(sel_m + ['1X2', 'doble_oportunidad', 'ambos_marcan'])]
+                            mostrar = est[['mercado_nombre', 'seleccion', 'prob_modelo', 'historico_local', 'n_local', 'historico_visita',
+                                           'n_visita', 'validacion', 'metodo', 'fuente']]
+                            st.dataframe(mostrar, hide_index=True, width='stretch', height=420, column_config={
+                                'mercado_nombre': 'Mercado', 'seleccion': st.column_config.TextColumn('Descripción', width='large'),
+                                'prob_modelo': st.column_config.NumberColumn('Probabilidad estimada', format='percent'),
+                                'historico_local': st.column_config.NumberColumn('Frec. local en casa', format='percent'),
+                                'n_local': 'Muestra local', 'historico_visita': st.column_config.NumberColumn('Frec. visitante fuera', format='percent'),
+                                'n_visita': 'Muestra visitante', 'validacion': 'Estado de validación', 'metodo': 'Método de estimación',
+                                'fuente': 'Fuente'})
+                            for aviso in I.sin_informacion(est).values(): st.warning(aviso)
+                            st.caption('Frecuencias: partidos de la misma liga desde 2022 anteriores a la predicción (Football-Data). '
+                                       'Son descriptivas, no probabilidades del modelo.')
+
+                    st.markdown('##### Calculadora de valor')
+                    k1, k2, k3, k4, k5 = st.columns([1.3, 1, 1, 1, 2])
+                    opciones = mercados_activos() + [k for k in ('corners_local', 'corners_visita') if k in r] + ['1X2', 'ambos_marcan']
+                    nombres_calc = {**NOMBRE, 'corners_local': MK.nombre('corners', 'local'), 'corners_visita': MK.nombre('corners', 'visita'),
+                                    '1X2': 'Resultado (1X2)', 'ambos_marcan': 'Ambos marcan'}
+                    mk = k1.selectbox('Mercado', opciones, key='calc_m', format_func=lambda x: nombres_calc.get(x, x))
+                    if mk not in ('1X2', 'ambos_marcan'):
+                        base_m = 'corners' if mk.startswith('corners_') else mk
+                        lns = cfg.get('lineas_equipo', {}).get('corners', MK.LINEAS_EQUIPO['corners']) if mk.startswith('corners_') else cfg.get('lineas', LINEAS_DEF)[base_m]
+                        ln = k2.number_input('Línea', value=float(lns[len(lns) // 2]), step=1.0, key='calc_l')
+                        lado = k3.selectbox('Lado', ['Mas', 'Menos'], key='calc_s', format_func=lambda x: 'Más' if x == 'Mas' else x)
+                    elif mk == '1X2':
+                        ln = ''; lado = k3.selectbox('Lado', ['Local', 'Empate', 'Visita'], key='calc_s1'); k2.write('')
+                    else:
+                        ln = ''; lado = k3.selectbox('Lado', ['Si', 'No'], key='calc_s2', format_func=lambda x: 'Sí' if x == 'Si' else x); k2.write('')
+                    cuota = k4.number_input('Cuota anotada', min_value=1.01, value=1.90, step=0.05, key='calc_c',
+                                            help='La cuota que ves en una casa. Aquí no se consultan cuotas reales.')
+                    p = prob_linea(r, mk, ln, lado); ev = p * cuota - 1
+                    clase = 'ok' if ev > 0.05 else ('warn' if ev > 0 else 'bad')
+                    k5.markdown(f"<br>Modelo: **{p:.1%}** · cuota teórica **{1 / p:.2f}** <span class='small'>(1/prob.; no es una cuota real)</span><br>"
+                                + chip(f"Valor esperado {ev:+.1%} · " + ('HAY VALOR' if ev > 0.05 else 'poco valor' if ev > 0 else 'SIN VALOR'), clase),
+                                unsafe_allow_html=True)
+                    with st.form('agregar', clear_on_submit=True):
+                        st.caption('Registro virtual: seguimiento simulado, sin dinero real. Después del partido se marca si acertó.')
+                        a1, a2, a3 = st.columns([1, 1, 2])
+                        monto = a1.number_input('Unidades simuladas (0 = solo anotar)', min_value=0.0, value=0.0, step=1.0)
+                        casa = a2.text_input('Casa / fuente de la cuota')
+                        nota = a3.text_input('Nota (opcional)')
+                        if st.form_submit_button('➕ Guardar en el registro virtual'):
+                            try:
+                                reg = pd.read_excel(REGISTRO, dtype={'event_id': str}) if os.path.exists(REGISTRO) else pd.DataFrame()
+                                fila = {'event_id': elegido, 'fecha': r['hora_col'].strftime('%Y-%m-%d %H:%M'), 'liga': r['competicion'],
+                                        'partido': r['partido'], 'mercado': mk, 'linea': ln, 'lado': lado, 'prob_modelo': round(p, 3),
+                                        'cuota_justa': round(1 / p, 2), 'cuota_casa': cuota, 'hay_valor': 'SI' if ev > .05 else ('poco' if ev > 0 else 'NO'),
+                                        'valor_esperado': round(ev, 3), 'monto': monto if monto > 0 else np.nan, 'casa': casa, 'resultado': 'Pendiente',
+                                        'ganancia': np.nan, 'nota': nota}
+                                reg = pd.concat([reg, pd.DataFrame([fila])], ignore_index=True)
+                                guardar_registro(reg); st.success('Guardado en el registro virtual.')
+                            except PermissionError:
+                                st.error('El Excel del registro está abierto en otro programa. Ciérralo y vuelve a intentar.')
 
 # ---------------------------------------------------------------- 2. predicciones y resultados
 if seccion=="Predicciones y resultados":
@@ -315,15 +467,19 @@ if seccion=="Predicciones y resultados":
         m[1].metric('Con resultado', len(jug))
         m[2].metric('Por jugar / esperando', int((a['estado'] != 'Jugado').sum()))
         m[3].metric('Acierto 1X2 (favorito)', pct(jug['acierto_1x2'].mean()), help=f'{int(jug["acierto_1x2"].notna().sum())} partidos')
-        m2 = st.columns(4)
-        for col, (y, ln) in zip(m2, LINEA_PRINCIPAL.items()):
+        con_dato = [y for y in LINEA_PRINCIPAL if jug.get(f'acierto_{y}', pd.Series(dtype=float)).notna().any()] or ORIGINALES
+        m2 = st.columns(len(con_dato))
+        for col, y in zip(m2, con_dato):
             s_ = jug.get(f'acierto_{y}', pd.Series(dtype=float))
-            col.metric(f'Acierto {NOMBRE[y].lower()} (línea {ln})', pct(s_.mean()), help=f'{int(s_.notna().sum())} partidos con este dato')
+            col.metric(f'{CORTO[y]} (línea {LINEA_PRINCIPAL[y]:g})', pct(s_.mean()), help=f'Acierto en la línea principal · {int(s_.notna().sum())} partidos con este dato')
 
-        f1, f2, f3 = st.columns([1.2, 2.2, 1.6])
+        f1, f2, f3, f4 = st.columns([1.1, 2, 1.4, 2.2])
         estado = f1.selectbox('Estado', ['Todos', 'Jugado', 'Esperando resultado', 'Pendiente'])
         comps = f2.multiselect('Competición', sorted(a['competicion'].dropna().unique()), placeholder='Todas')
         buscar = f3.text_input('Buscar equipo', placeholder='Ej: Liverpool')
+        disponibles = [y for y in MERCADOS if f'{y}_total' in a and a[f'{y}_total'].notna().any()]
+        ver_m = f4.multiselect('Mercados en la tabla', disponibles, default=[y for y in ORIGINALES if y in disponibles],
+                               format_func=lambda y: NOMBRE[y], help='Pocos mercados a la vez para que la tabla no quede muy ancha.')
         v = a.copy()
         if estado != 'Todos': v = v[v['estado'] == estado]
         if comps: v = v[v['competicion'].isin(comps)]
@@ -341,11 +497,11 @@ if seccion=="Predicciones y resultados":
             'Pronóstico 1X2': v.apply(pron, axis=1),
             'Resultado': [f'{int(gl)}-{int(gv)}' if pd.notna(gl) and pd.notna(gv) else '—' for gl, gv in zip(v['r_goles_local'], v['r_goles_visita'])],
             '1X2': v['acierto_1x2'].map(marca)}, index=v.index)
-        for y, ln in LINEA_PRINCIPAL.items():
-            col = f'p_{y}_mas_{ln}'
-            tabla[f'{NOMBRE[y]} esp / real'] = [f'{e:.1f} / {num_txt(r_)}' for e, r_ in zip(v[f'{y}_total'], v[f'r_{y}'])]
+        for y in ver_m:
+            ln = LINEA_PRINCIPAL[y]; col = f'p_{y}_mas_{ln}'
+            tabla[f'{CORTO[y]} esp / real'] = [('—' if pd.isna(e) else f'{e:.1f}') + f' / {num_txt(r_)}' for e, r_ in zip(v[f'{y}_total'], v.get(f'r_{y}', pd.Series(np.nan, index=v.index)))]
             if col in v:
-                tabla[f'{NOMBRE[y]} {ln}'] = [(f'{"Más" if p >= .5 else "Menos"} ({max(p, 1 - p):.0%}) {marca(ok)}').strip() if pd.notna(p) else ''
+                tabla[f'{CORTO[y]} {ln:g}'] = [(f'{"Más" if p >= .5 else "Menos"} ({max(p, 1 - p):.0%}) {marca(ok)}').strip() if pd.notna(p) else ''
                                             for p, ok in zip(v[col], v.get(f'acierto_{y}', pd.Series(np.nan, index=v.index)))]
         st.dataframe(tabla, hide_index=True, width='stretch', height=min(38 * (len(tabla) + 1) + 4, 600))
         st.caption(f'{len(tabla)} partidos. "esp / real" = lo que esperaba el modelo contra lo que pasó. '
@@ -355,9 +511,9 @@ if seccion=="Predicciones y resultados":
         d1.download_button('⬇️ Descargar en Excel', data=(lambda b: (tabla.to_excel(b, index=False, sheet_name='predicciones'), b.getvalue())[1])(io.BytesIO()),
                            file_name='predicciones_y_resultados.xlsx', width='stretch',
                            mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        crudo = v.reset_index()[['event_id', 'fecha_utc', 'competicion', 'local', 'visita', 'estado', 'p_local', 'p_empate', 'p_visita',
-                                 'goles_total', 'corners_total', 'amarillas_total', 'faltas_total'] + [c for c in v.columns if c.startswith('p_') and '_mas_' in c]
-                                + RCOLS + ['acierto_1x2'] + [c for c in v.columns if c.startswith('acierto_') and c != 'acierto_1x2'] + ['generado']]
+        crudo = v.reset_index()[['event_id', 'fecha_utc', 'competicion', 'local', 'visita', 'estado', 'p_local', 'p_empate', 'p_visita']
+                                + [f'{y}_total' for y in MERCADOS if f'{y}_total' in v] + [c for c in v.columns if c.startswith('p_') and '_mas_' in c]
+                                + [c for c in RCOLS if c in v] + ['acierto_1x2'] + [c for c in v.columns if c.startswith('acierto_') and c != 'acierto_1x2'] + ['generado']]
         d2.download_button('⬇️ Datos completos (CSV)', data=crudo.to_csv(index=False).encode('utf-8-sig'),
                            file_name='predicciones_y_resultados_completo.csv', mime='text/csv', width='stretch')
 
@@ -373,9 +529,9 @@ if seccion=="Predicciones y resultados":
                                    f"{pas.at[e, 'partido']} ({pas.at[e, 'competicion']}) · {pas.at[e, 'estado']}")
                 r = pas.loc[eid]
                 with st.form(f'manual_{eid}'):
-                    cols = st.columns(5)
-                    campos = [('r_goles_local', f'Goles {r["local"]}'), ('r_goles_visita', f'Goles {r["visita"]}'),
-                              ('r_corners', 'Córners (total)'), ('r_amarillas', 'Amarillas (total)'), ('r_faltas', 'Faltas (total)')]
+                    campos = [('r_goles_local', f'Goles {r["local"]}'), ('r_goles_visita', f'Goles {r["visita"]}')] + \
+                             [(f'r_{y}', f'{CORTO[y]} (total)') for y in MERCADOS if y != 'goles' and f'r_{y}' in r]
+                    cols = st.columns(len(campos))
                     vals = {k: c.number_input(lab, min_value=0, step=1, value=None if pd.isna(r[k]) else int(r[k]), placeholder='—')
                             for c, (k, lab) in zip(cols, campos)}
                     if st.form_submit_button('💾 Guardar resultado', type='primary'):
@@ -386,9 +542,10 @@ if seccion=="Predicciones y resultados":
                         st.cache_data.clear(); st.success('Resultado guardado.'); st.rerun()
 
 # ---------------------------------------------------------------- 2. registro de apuestas
-if seccion=="Registro histórico":
+if seccion=="Registro virtual":
     if not os.path.exists(REGISTRO):
-        st.info('Todavía no hay registro. Se crea al correr **Actualizar y predecir**.')
+        st.info('Todavía no hay registro virtual. Se crea al correr **Actualizar y predecir**, o al guardar una selección '
+                'desde la calculadora del detalle de un partido.')
     else:
         reg = pd.read_excel(REGISTRO, dtype={'event_id': str})
         for c in ['cuota_casa', 'monto', 'prob_modelo', 'ganancia', 'cuota_justa']:
@@ -398,20 +555,32 @@ if seccion=="Registro histórico":
             if c in reg: reg[c] = reg[c].astype(object).where(reg[c].notna(), '').astype(str).replace('nan', '')
         reg['valor_esperado'] = reg['prob_modelo'] * reg['cuota_casa'] - 1
         ap = reg[reg['monto'] > 0]; cerr = ap[ap['resultado'].isin(['Ganada', 'Perdida'])]
+        st.info('**Registro virtual: seguimiento simulado, sin dinero real.** Las "unidades" son fichas de prueba para medir si las '
+                'selecciones habrían rendido; la cuota teórica (1/probabilidad) no es una cuota real de ninguna casa.')
         c1, c2, c3, c4, c5 = st.columns(5)
-        c1.metric('Apuestas', len(ap)); c2.metric('Pendientes', int((ap['resultado'] == 'Pendiente').sum()))
+        c1.metric('Selecciones con unidades', len(ap)); c2.metric('Pendientes', int((ap['resultado'] == 'Pendiente').sum()))
         c3.metric('Acierto', f"{(cerr['resultado'] == 'Ganada').mean():.0%}" if len(cerr) else '—')
         gan = cerr['ganancia'].sum() if len(cerr) else 0
-        c4.metric('Ganancia', f"{gan:+,.0f}")
-        c5.metric('Retorno', f"{gan / cerr['monto'].sum():+.1%}" if len(cerr) and cerr['monto'].sum() else '—')
-        solo = st.radio('Mostrar', ['Partidos pendientes', 'Solo mis apuestas', 'Todo'], horizontal=True)
-        vista = reg if solo == 'Todo' else (reg[reg['monto'] > 0] if solo == 'Solo mis apuestas' else reg[reg['resultado'].isin(['Pendiente', 'Sin prediccion'])])
-        st.caption('Edita las columnas **cuota_casa, monto, casa y nota** y dale Guardar. El resultado y la ganancia se calculan después del partido.')
+        c4.metric('Balance simulado', f"{gan:+,.1f} u")
+        c5.metric('Rendimiento simulado', f"{gan / cerr['monto'].sum():+.1%}" if len(cerr) and cerr['monto'].sum() else '—')
+        solo = st.radio('Mostrar', ['Partidos pendientes', 'Solo con unidades', 'Todo'], horizontal=True)
+        vista = reg if solo == 'Todo' else (reg[reg['monto'] > 0] if solo == 'Solo con unidades' else reg[reg['resultado'].isin(['Pendiente', 'Sin prediccion'])])
+        st.caption('Edita las columnas **Cuota anotada, Unidades, Casa y Nota** y dale Guardar. El resultado se marca solo después del partido.')
+        NOMBRE_MERCADO = {**NOMBRE, 'corners_local': MK.nombre('corners', 'local'), 'corners_visita': MK.nombre('corners', 'visita'),
+                          '1x2': 'Resultado (1X2)', 'ambos_marcan': 'Ambos marcan'}
+        LADO = {'mas': 'Más', 'menos': 'Menos', 'si': 'Sí', 'no': 'No', 'local': 'Local', 'empate': 'Empate', 'visita': 'Visitante'}
+        def legible(d):
+            """Solo para mostrar: nombres en español (el Excel conserva las claves que usa el seguimiento)."""
+            d = d.copy()
+            d['mercado'] = d['mercado'].map(lambda x: NOMBRE_MERCADO.get(str(x).lower(), x))
+            d['lado'] = d['lado'].map(lambda x: LADO.get(str(x).lower(), x))
+            return d
         editado = st.data_editor(
-            vista, hide_index=True, width='stretch', height=480, key='editor',
+            legible(vista), hide_index=True, width='stretch', height=480, key='editor',
             disabled=[c for c in vista.columns if c not in USUARIO],
-            column_config={'prob_modelo': st.column_config.ProgressColumn('prob_modelo', format='%.2f', min_value=0, max_value=1),
-                           'valor_esperado': st.column_config.NumberColumn(format='%.3f'),
+            column_config={**ETIQ_REGISTRO,
+                           'prob_modelo': st.column_config.ProgressColumn(ETIQ_REGISTRO['prob_modelo'], format='%.2f', min_value=0, max_value=1),
+                           'valor_esperado': st.column_config.NumberColumn(ETIQ_REGISTRO['valor_esperado'], format='%.3f'),
                            'event_id': None})
         if st.button('💾 Guardar cambios en el registro', type='primary'):
             reg.loc[editado.index, USUARIO] = editado[USUARIO]
@@ -420,16 +589,16 @@ if seccion=="Registro histórico":
             try:
                 guardar_registro(reg); st.success('Registro guardado.'); st.cache_data.clear()
             except PermissionError:
-                st.error('El Excel del registro está abierto. Ciérralo y vuelve a intentar.')
+                st.error('El Excel del registro está abierto en otro programa. Ciérralo y vuelve a intentar.')
         con_valor = reg[(reg['resultado'] == 'Pendiente') & (reg['valor_esperado'] > 0)].sort_values('valor_esperado', ascending=False)
         if len(con_valor):
             st.subheader('Líneas pendientes con valor (según las cuotas anotadas)')
-            st.dataframe(con_valor[['fecha', 'partido', 'mercado', 'linea', 'lado', 'prob_modelo', 'cuota_justa', 'cuota_casa', 'valor_esperado']],
-                         hide_index=True, width='stretch')
+            st.dataframe(legible(con_valor)[['fecha', 'partido', 'mercado', 'linea', 'lado', 'prob_modelo', 'cuota_justa', 'cuota_casa', 'valor_esperado']],
+                         hide_index=True, width='stretch', column_config=ETIQ_REGISTRO)
         if len(cerr):
             c = cerr.sort_values('fecha').assign(n=range(1, len(cerr) + 1)); c['acumulado'] = c['ganancia'].cumsum()
-            st.subheader('Ganancia acumulada')
-            st.altair_chart(alt.Chart(c).mark_line(point=True).encode(x=alt.X('n:Q', title='Apuesta #', axis=alt.Axis(format='d', tickMinStep=1)), y=alt.Y('acumulado:Q', title='Ganancia'),
+            st.subheader('Balance simulado acumulado')
+            st.altair_chart(alt.Chart(c).mark_line(point=True).encode(x=alt.X('n:Q', title='Selección #', axis=alt.Axis(format='d', tickMinStep=1)), y=alt.Y('acumulado:Q', title='Unidades'),
                             tooltip=['partido', 'mercado', 'linea', 'lado', 'cuota_casa', 'resultado', 'ganancia']).properties(height=260),
                             width='stretch')
 
@@ -536,28 +705,55 @@ if seccion=="Seguimiento":
 
 # ---------------------------------------------------------------- 4. el modelo
 if seccion=="El modelo":
-    bt = leer_csv(os.path.join(DATOS, 'backtest_eventos.csv'))
+    bt = leer_csv(os.path.join(MODELOS, 'backtest_eventos.csv'), low_memory=False)
+    if bt is None: bt = leer_csv(os.path.join(DATOS, 'backtest_eventos.csv'), low_memory=False)
     if bt is None:
-        st.info('No hay backtest todavía (cuaderno 6).')
+        st.info('No hay backtest todavía. Dale **Reentrenar modelos** (o corre el cuaderno 6).')
     else:
+        cfg = config_modelo()
         def ll(p, y):
             p = np.clip(p, 1e-4, 1 - 1e-4); return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+        bloques = [(y, NOMBRE[y], cfg.get('lineas', LINEAS_DEF)[y]) for y in mercados_activos()]
+        for y, lns in cfg.get('lineas_equipo', {}).items():
+            bloques += [(f'{y}_{l}', MK.nombre(y, l), lns) for l in ('local', 'visita')]
+        f1, f2 = st.columns([3, 2])
+        ver = f1.multiselect('Mercados', [b[0] for b in bloques], format_func=lambda k: dict((b[0], b[1]) for b in bloques)[k], placeholder='Todos')
+        ligas = sorted(bt['liga'].dropna().unique())
+        liga_sel = f2.selectbox('Liga', ['Todas'] + ligas)
+        d_bt = bt if liga_sel == 'Todas' else bt[bt['liga'] == liga_sel]
         filas = []
-        for y in MERCADOS:
-            for ln in LINEAS_DEF[y]:
-                d = bt.dropna(subset=[f'final_p_{y}_mas_{ln}', f'simple_p_{y}_mas_{ln}'])
-                yy = (d[f'real_{y}_total'] > ln).astype(int); pf = d[f'final_p_{y}_mas_{ln}']
+        for y, titulo, lineas in bloques:
+            if ver and y not in ver: continue
+            for ln in lineas:
+                cf, cs, cr = f'final_p_{y}_mas_{ln}', f'simple_p_{y}_mas_{ln}', f'real_{y}_total'
+                if not {cf, cs, cr}.issubset(d_bt.columns): continue
+                d = d_bt.dropna(subset=[cf, cs, cr])
+                if d.empty: continue
+                yy = (d[cr] > ln).astype(int); pf = d[cf]
                 acc = ((pf >= .5) == (yy == 1)); seg = (pf >= .65) | (pf <= .35)
-                filas.append({'Mercado': NOMBRE[y], 'Línea': f'+{ln}', 'Pasa en la realidad': f'{yy.mean():.0%}', 'Acierto': acc.mean() * 100,
+                filas.append({'Mercado': titulo, 'Línea': f'{ln:g}', 'Pasa en la realidad': f'{yy.mean():.0%}', 'Acierto': acc.mean() * 100,
                               'Acierto cuando está seguro': acc[seg].mean() * 100, 'Casos seguros': f'{seg.mean():.0%}',
-                              'Mejora vs modelo simple': f"{(ll(d[f'simple_p_{y}_mas_{ln}'], yy) - ll(pf, yy)) / ll(d[f'simple_p_{y}_mas_{ln}'], yy):+.1%}"})
+                              'Mejora vs modelo simple': f"{(ll(d[cs], yy) - ll(pf, yy)) / ll(d[cs], yy):+.1%}",
+                              'Estado de validación': I.validacion_seleccion(cfg, None if liga_sel == 'Todas' else liga_sel, y, ln),
+                              'Partidos': len(d)})
         t = pd.DataFrame(filas)
-        st.markdown(f"**Backtest:** {bt['id_partido'].nunique():,} partidos desde {pd.to_datetime(bt['Date']).min():%Y}, "
+        n_bt = f"{bt['id_partido'].nunique():,}".replace(',', '.')
+        st.markdown(f"**Backtest:** {n_bt} partidos desde {pd.to_datetime(bt['Date']).min():%Y}, "
                     f"prediciendo cada jornada solo con lo que se sabía antes.")
-        st.dataframe(t, hide_index=True, width='stretch', height=35 * (len(t) + 1) + 3, column_config={
-            'Acierto': st.column_config.ProgressColumn(format='%.0f%%', min_value=0, max_value=100),
-            'Acierto cuando está seguro': st.column_config.ProgressColumn(format='%.0f%%', min_value=0, max_value=100)})
+        if t.empty:
+            st.info('El backtest no tiene esos mercados. Reentrena para generarlos.')
+        else:
+            st.dataframe(t, hide_index=True, width='stretch', height=min(35 * (len(t) + 1) + 3, 640), column_config={
+                'Mercado': st.column_config.TextColumn(width=165), 'Línea': st.column_config.TextColumn(width=50),
+                'Pasa en la realidad': st.column_config.TextColumn('Pasa', width=55, help='Frecuencia real de "más de la línea".'),
+                'Acierto': st.column_config.ProgressColumn(format='%.0f%%', min_value=0, max_value=100, width=110),
+                'Acierto cuando está seguro': st.column_config.ProgressColumn('Acierto si está seguro', format='%.0f%%', min_value=0, max_value=100, width=125),
+                'Casos seguros': st.column_config.TextColumn(width=70), 'Mejora vs modelo simple': st.column_config.TextColumn('Mejora vs simple', width=80),
+                'Estado de validación': st.column_config.TextColumn(width=190), 'Partidos': st.column_config.NumberColumn(width=70)})
+            st.download_button('⬇️ Descargar tabla (CSV)', t.to_csv(index=False).encode('utf-8-sig'), 'backtest_por_linea.csv', 'text/csv')
         st.caption('Acierto = el lado que el modelo considera más probable fue el que pasó. "Seguro" = el modelo le da 65% o más a un lado. '
-                   'Recuerda: acertar no basta; solo hay ganancia si la cuota paga más que la cuota justa.')
+                   'Validado = mejora al menos 1 % frente a la frecuencia histórica de la línea. '
+                   'Recuerda: acertar no basta; solo hay ganancia si la cuota paga más que la cuota teórica.')
         por_liga = bt.groupby('liga').size().rename('Partidos en el backtest').reset_index().rename(columns={'liga': 'Liga'})
         st.dataframe(por_liga, hide_index=True)
+        st.page_link('pages/05_Validacion_del_modelo.py', label='Ver calibración, evolución y comparación de modelos', icon='✅')

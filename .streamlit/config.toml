@@ -7,6 +7,8 @@ port = 8501
 
 [client]
 toolbarMode = "minimal"
+# El menú lo dibuja navegacion.py (nombres en español y laboratorio como herramienta secundaria)
+showSidebarNavigation = false
 
 [theme]
 base = "dark"

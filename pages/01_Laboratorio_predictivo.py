@@ -24,6 +24,7 @@ RESULTADO = {"H":"Local","D":"Empate","A":"Visitante"}
 COLORES = ["#8da2b5","#4da3ff","#b49aff","#20c997","#f9c74f","#fb7185","#a3e635","#f97316","#38bdf8","#facc15"]
 
 st.set_page_config(page_title="Laboratorio predictivo",page_icon="🧪",layout="wide")
+import navegacion; navegacion.barra()  # noqa: E402
 st.markdown("""<style>
 .block-container {max-width:1450px;padding-top:2.2rem}
 [data-testid="stMetric"] {border:1px solid #344154;border-radius:12px;padding:14px}
@@ -56,8 +57,8 @@ def cobertura_view(report):
             x=alt.X("Año:O",title="Año calendario"),
             xOffset="Liga:N", y=alt.Y("Partidos:Q",title="Partidos en CSV"),
             color=alt.Color("Liga:N",scale=alt.Scale(range=COLORES[:3])),
-            tooltip=["Liga","Año","Partidos","Inicio","Fin"]).properties(height=260),use_container_width=True)
-        st.dataframe(d,hide_index=True,use_container_width=True,
+            tooltip=["Liga","Año","Partidos","Inicio","Fin"]).properties(height=260),width='stretch')
+        st.dataframe(d,hide_index=True,width='stretch',
                      column_config={EVENTOS[k]:st.column_config.NumberColumn(format="percent") for k in LINEAS})
     if report.get("errores"):
         with st.expander("Motivos del bloqueo",expanded=True):
@@ -175,8 +176,8 @@ if vista.startswith('⚙️'):
     valid=ini<fin and path.is_file()
     if not valid: st.warning("No se encontró el CSV o el período no es válido. Selecciona un archivo local existente.")
     a,b=st.columns(2)
-    aud=a.button("Auditar cobertura",disabled=not valid,use_container_width=True)
-    run=b.button("Ejecutar prueba offline",type="primary",disabled=not valid,use_container_width=True)
+    aud=a.button("Auditar cobertura",disabled=not valid,width='stretch')
+    run=b.button("Ejecutar prueba offline",type="primary",disabled=not valid,width='stretch')
     if aud or run:
         st.session_state.pop("lab_audit",None)
         ejecutar(path,ini,fin,aud,modo,int(hilos),version=version)
@@ -256,7 +257,7 @@ if vista.startswith('📊'):
         if evento=="1X2" and "recall_empate" in subset:
             st.dataframe(subset[["Modelo","recall_empate","n_empates","pred_empates"]].rename(
                 columns={"recall_empate":"Empates detectados","n_empates":"Empates reales","pred_empates":"Empates predichos"}),
-                hide_index=True,use_container_width=True,column_config={"Empates detectados":st.column_config.NumberColumn(format="percent")})
+                hide_index=True,width='stretch',column_config={"Empates detectados":st.column_config.NumberColumn(format="percent")})
         anteriores=[]
         for otro in choices:
             if otro==dest: continue
@@ -274,19 +275,19 @@ if vista.startswith('📊'):
                     if linea is not None: z=z[pd.to_numeric(z.linea,errors="coerce").eq(linea)]
                     z=z.copy();z["Versión"]=mm.get("version_motor","v1");z["Corrida"]=otro.name
                     comp.append(z[["Versión","Corrida","modelo","n","accuracy","log_loss","brier"]])
-                st.dataframe(pd.concat(comp,ignore_index=True),hide_index=True,use_container_width=True)
+                st.dataframe(pd.concat(comp,ignore_index=True),hide_index=True,width='stretch')
                 st.caption("Comparación diagnóstica; no selecciones un modelo en este año y después lo declares prueba independiente.")
         a,b=st.columns(2)
         a.altair_chart(alt.Chart(subset).mark_bar(cornerRadiusEnd=5).encode(
             x=alt.X("accuracy:Q",title="Acierto",axis=alt.Axis(format="%"),scale=alt.Scale(domain=[0,1])),
             y=alt.Y("Modelo:N",sort="-x",title=None),color=color(),
-            tooltip=["Modelo",alt.Tooltip("accuracy:Q",format=".2%"),"n"]).properties(title="Acierto por modelo",height=230),use_container_width=True)
+            tooltip=["Modelo",alt.Tooltip("accuracy:Q",format=".2%"),"n"]).properties(title="Acierto por modelo",height=230),width='stretch')
         b.altair_chart(alt.Chart(subset).mark_bar(cornerRadiusEnd=5).encode(
             x=alt.X("log_loss:Q",title="Log Loss (menor es mejor)"),y=alt.Y("Modelo:N",sort="x",title=None),
-            color=color(),tooltip=["Modelo",alt.Tooltip("log_loss:Q",format=".4f"),"n"]).properties(title="Error probabilístico",height=230),use_container_width=True)
+            color=color(),tooltip=["Modelo",alt.Tooltip("log_loss:Q",format=".4f"),"n"]).properties(title="Error probabilístico",height=230),width='stretch')
         st.dataframe(subset[["Modelo","n","accuracy","log_loss","brier","mae"]].rename(
             columns={"n":"Partidos","accuracy":"Acierto","log_loss":"Log Loss","brier":"Brier","mae":"MAE total"}),
-            hide_index=True,use_container_width=True,column_config={"Acierto":st.column_config.NumberColumn(format="percent")})
+            hide_index=True,width='stretch',column_config={"Acierto":st.column_config.NumberColumn(format="percent")})
         st.subheader("Evolución mensual y calibración")
         model=st.selectbox("Modelo para el análisis detallado",subset.modelo.tolist(),format_func=MODELOS.get,
                            index=subset.modelo.tolist().index(elegido))
@@ -298,7 +299,7 @@ if vista.startswith('📊'):
             st.subheader("Diagnóstico 1X2 y umbral de confianza")
             conf=pd.crosstab(dd.real_HDA,pd.Series(pred,index=dd.index),rownames=["Real"],colnames=["Predicho"]).reindex(index=list("HDA"),columns=list("HDA"),fill_value=0)
             conf.index=[RESULTADO[k] for k in conf.index];conf.columns=[RESULTADO[k] for k in conf.columns]
-            st.dataframe(conf,use_container_width=True)
+            st.dataframe(conf,width='stretch')
             umbral=st.slider("Confianza mínima",0.,.95,.60,.05)
             mask=confidence>=umbral
             a,b,c=st.columns(3)
@@ -320,7 +321,7 @@ if vista.startswith('📊'):
         a,b=st.columns(2)
         a.altair_chart(alt.Chart(monthly).mark_line(point=True,color="#4da3ff").encode(
             x=alt.X("Mes:T",axis=alt.Axis(format="%b")),y=alt.Y("Acierto:Q",axis=alt.Axis(format="%"),scale=alt.Scale(domain=[0,1])),
-            tooltip=["Mes:T",alt.Tooltip("Acierto:Q",format=".1%"),"Partidos"]).properties(height=270,title="Acierto por mes"),use_container_width=True)
+            tooltip=["Mes:T",alt.Tooltip("Acierto:Q",format=".1%"),"Partidos"]).properties(height=270,title="Acierto por mes"),width='stretch')
         ideal=pd.DataFrame({"x":[0,1],"y":[0,1]})
         base=alt.Chart(ideal).mark_line(strokeDash=[5,4],color="#9ca3af").encode(x="x:Q",y="y:Q")
         dots=alt.Chart(cc).mark_circle(color="#20c997",opacity=.9).encode(
@@ -328,7 +329,7 @@ if vista.startswith('📊'):
             y=alt.Y("frecuencia:Q",title="Frecuencia observada",scale=alt.Scale(domain=[0,1]),axis=alt.Axis(format="%")),
             size=alt.Size("n:Q",title="Observaciones"),
             tooltip=[alt.Tooltip("prob_media:Q",format=".1%"),alt.Tooltip("frecuencia:Q",format=".1%"),"n"])
-        b.altair_chart((base+dots).properties(height=270,title="Calibración de confianza" if evento=="1X2" else "Calibración del evento"),use_container_width=True)
+        b.altair_chart((base+dots).properties(height=270,title="Calibración de confianza" if evento=="1X2" else "Calibración del evento"),width='stretch')
         st.caption("Línea diagonal = calibración ideal. El tamaño de los puntos representa la muestra.")
         st.subheader("Partido a partido")
         detail=dd[["fecha","liga","local","visita","Partido","corte_entrenamiento","entrenamiento_hasta"]].copy()
@@ -349,7 +350,7 @@ if vista.startswith('📊'):
         pag=st.selectbox("Página de partidos",list(range(1,paginas+1)),key=f"lab_pag_{liga}_{evento}_{linea}_{model}_{fil}_{paginas}")
         visible=shown.iloc[(pag-1)*100:pag*100]
         st.caption(f"{len(shown):,} partidos filtrados · hasta 100 filas por página")
-        st.dataframe(visible.drop(columns="Partido"),hide_index=True,use_container_width=True,
+        st.dataframe(visible.drop(columns="Partido"),hide_index=True,width='stretch',
                      column_config={"Confianza":st.column_config.NumberColumn(format="percent")})
         st.download_button("Descargar selección CSV",shown.to_csv(index=False).encode("utf-8-sig"),
                            file_name="detalle_validacion.csv",mime="text/csv")
@@ -361,7 +362,7 @@ if vista.startswith('📊'):
             if evento=="1X2":
                 probs=pd.DataFrame({"Resultado":["Local","Empate","Visitante"],"Probabilidad":[match[f"{model}_{k}"] for k in "HDA"]})
                 st.altair_chart(alt.Chart(probs).mark_bar(color="#4da3ff").encode(
-                    x="Resultado:N",y=alt.Y("Probabilidad:Q",scale=alt.Scale(domain=[0,1]),axis=alt.Axis(format="%")),tooltip=["Resultado","Probabilidad"]).properties(height=200),use_container_width=True)
+                    x="Resultado:N",y=alt.Y("Probabilidad:Q",scale=alt.Scale(domain=[0,1]),axis=alt.Axis(format="%")),tooltip=["Resultado","Probabilidad"]).properties(height=200),width='stretch')
                 st.write("Resultado real: **"+RESULTADO[match.real_HDA]+"**")
             else:
                 x,y,z=st.columns(3)
