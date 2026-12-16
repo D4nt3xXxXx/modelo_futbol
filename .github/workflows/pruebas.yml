@@ -1,0 +1,50 @@
+name: Pruebas
+
+# Corre en cada Pull Request y en cada cambio de main o de la rama de integración.
+# No usa datos locales, modelos ni claves: solo el código del repositorio.
+on:
+  pull_request:
+  push:
+    branches: [main, integration/football-v2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    name: Sintaxis y pruebas (Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements-dev.txt ]; then
+            pip install -r requirements-dev.txt
+          else
+            pip install -r requirements-v2.txt pytest
+          fi
+
+      - name: Revisar que las dependencias sean compatibles
+        run: pip check
+
+      - name: Revisar la sintaxis de los .py y de los cuadernos
+        run: python scripts/verificar_sintaxis.py
+
+      - name: Correr las pruebas
+        env:
+          MPLBACKEND: Agg
+        run: python -m pytest -q tests
