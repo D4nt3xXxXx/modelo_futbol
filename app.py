@@ -161,6 +161,7 @@ def correr(cuadernos, entorno=None, titulo=''):
 # ---------------------------------------------------------------- barra lateral: ejecuciones
 with st.sidebar:
     st.page_link('pages/01_Laboratorio_predictivo.py', label='Laboratorio predictivo', icon='🧪')
+    st.page_link('pages/02_Cuotas_y_boletos.py', label='Cuotas y boletos de prueba', icon='🎟️')
 
     st.header('⚽ Modelo de fútbol')
     st.caption('Premier League · LaLiga · Ligue 1 · copas y supercopas')

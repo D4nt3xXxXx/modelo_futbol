@@ -30,3 +30,6 @@ Thumbs.db
 
 # Dataset licenciado y cache local API-Football
 /datos/api_football/
+
+# Capturas locales de cuotas
+/datos/cuotas_api/
