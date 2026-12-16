@@ -22,6 +22,24 @@ Abrir http://localhost:8501. También puedes utilizar `abrir_app.bat` después d
 
 Los notebooks numerados 01–09 cubren la adquisición de datos, Dixon-Coles, Elo y XGBoost, descarga de ESPN, variables, modelos de eventos, predicción, seguimiento y comparación con cuotas. Los scripts `.bat` originales permiten ejecutar diferentes tareas. Las descargas y actualizaciones dependen de servicios externos y conexión a Internet.
 
+## Versiones del modelo y aprobación
+
+Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación) ya no reemplaza el modelo activo de forma directa:
+
+1. El cuaderno 06 entrena un **candidato** en `modelos_candidato/`.
+2. `versiones_modelo.py` compara el backtest del candidato con el del modelo activo, en los mismos partidos, con el log loss de todas las líneas de cada mercado.
+3. El candidato se activa solo si cumple el criterio. Si no lo cumple, el modelo activo sigue igual.
+   - **Si cambió el método** (variables, parámetros, líneas o el código de 05/06): debe mejorar el total al menos 0,1 % y ningún mercado puede empeorar más de 0,5 %.
+   - **Si el método es el mismo y solo hay datos nuevos:** el total no puede empeorar más de 0,1 % ni ningún mercado más de 0,5 %.
+   - **Siempre se rechaza** con menos de 300 partidos en común, o si al candidato le falta alguna línea que el activo sí tiene.
+4. El modelo que deja de estar activo se guarda en `modelos_versiones/`. Cada decisión queda en `modelos_versiones/registro.csv`, y el modelo activo lleva su `version.json`.
+
+```powershell
+.\.venv\Scripts\python.exe versiones_modelo.py --listar
+.\.venv\Scripts\python.exe versiones_modelo.py --revertir previo_2026-12-16_1400
+.\.venv\Scripts\python.exe versiones_modelo.py --aprobar-candidato "motivo de la aprobación manual"
+```
+
 ## Repositorio y datos
 
 Se recomienda un repositorio privado. Se conservan los archivos de datos y modelos entrenados en el ZIP; `.gitignore` evita publicar el entorno virtual, los logs, las cachés de ESPN y predicción, y el registro personal de apuestas. Las cachés se pueden regenerar mediante los notebooks. No se ha verificado el permiso de redistribución de los datos de terceros: revisar las condiciones de ESPN y Football-Data antes de compartir los datos con otras personas o hacer público el repositorio.
