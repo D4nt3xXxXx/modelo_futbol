@@ -17,11 +17,28 @@ BOOKS={"B365":"Bet365","BF":"Betfair","BFD":"Betfred","BMGM":"BetMGM","BW":"Bwin
 SOURCE="Football-Data CSV (captura, no en vivo)"
 
 def download(url,headers=None,params=None):
-    try:
-        r=requests.get(url,headers=headers,params=params,timeout=40,allow_redirects=True)
-        if r.status_code!=200: raise RuntimeError("Fuente respondió HTTP "+str(r.status_code))
-        return r
-    except requests.RequestException: raise RuntimeError("No se pudo acceder a la fuente de datos") from None
+    # No mostrar URLs con parámetros, cabeceras ni mensajes que puedan contener claves.
+    from urllib.parse import urlsplit
+    destino=urlsplit(url).netloc+urlsplit(url).path
+    for intento in range(1,4):
+        try:
+            r=requests.get(url,headers=headers,params=params,timeout=(15,60),allow_redirects=True)
+        except requests.exceptions.SSLError:
+            raise RuntimeError(f"{destino}: error TLS/certificado. Revise fecha, certificados y proxy; no se desactiva TLS.") from None
+        except requests.exceptions.ProxyError:
+            raise RuntimeError(f"{destino}: error de proxy. Revise configuración de red.") from None
+        except (requests.exceptions.Timeout,requests.exceptions.ConnectionError) as e:
+            msg=f"{destino}: {type(e).__name__} (intento {intento}/3)"
+            if intento==3: raise RuntimeError(msg+". Compruebe DNS, HTTPS y conexión.") from None
+            print(msg,flush=True);time.sleep(2**intento);continue
+        except requests.RequestException as e:
+            raise RuntimeError(f"{destino}: {type(e).__name__}") from None
+        if r.status_code==200: return r
+        if r.status_code in (502,503,504) and intento<3:
+            print(f"{destino}: HTTP {r.status_code}; reintentando",flush=True)
+            time.sleep(2**intento);continue
+        raise RuntimeError(f"{destino}: HTTP {r.status_code}. Revise disponibilidad, acceso y límites del proveedor.")
+    raise RuntimeError("Descarga no completada")
 
 def csv_body(r):
     try: return pd.read_csv(io.BytesIO(r.content),encoding="utf-8-sig",low_memory=False)
@@ -118,7 +135,7 @@ def cuotas_odds_api(pred,key):
             error=str(exc);break
     return pd.concat(frames,ignore_index=True) if frames else pd.DataFrame(columns=COLS),pd.DataFrame(audit),error
 
-def descargar_historico(desde,hasta,root):
+def descargar_historico(desde,hasta,root,solo_local=False):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     cache=root/"cache";cache.mkdir(exist_ok=True)
     frames=[]
@@ -127,6 +144,8 @@ def descargar_historico(desde,hasta,root):
         for div,liga in DIV.items():
             p=cache/f"{code}_{div}.csv"
             if not p.is_file():
+                if solo_local: raise RuntimeError(f"Falta CSV local: {p}. Importe manualmente un archivo autorizado de la temporada y liga indicadas.")
+                print(f"Descargando {liga} {code}...",flush=True)
                 r=download(BASE+f"/mmz4281/{code}/{div}.csv")
                 d=csv_body(r)
                 if not {"Date","HomeTeam","AwayTeam","FTHG","FTAG","Div"}.issubset(d.columns):
@@ -154,6 +173,12 @@ def descargar_historico(desde,hasta,root):
 if __name__=="__main__":
     p=argparse.ArgumentParser(description="Descarga CSV histórica sin clave. Años de inicio de temporada.")
     p.add_argument("--desde",type=int,default=2015);p.add_argument("--hasta",type=int,default=2025)
+    p.add_argument("--solo-local",action="store_true",help="Construir exclusivamente con CSV ya guardados en cache")
+    p.add_argument("--permiso-descarga",action="store_true",help="Confirmo que el proveedor permite esta descarga automatizada y el uso previsto")
     a=p.parse_args()
+    if not a.solo_local and not a.permiso_descarga: p.error("Verifique condiciones de Football-Data. Use --solo-local para CSV autorizados o --permiso-descarga si tiene permiso para automatizar.")
     if not 1993<=a.desde<=a.hasta<=pd.Timestamp.now().year: p.error("Rango inválido")
-    descargar_historico(a.desde,a.hasta,Path(__file__).resolve().parent/"datos"/"football_data_libre")
+    try:
+        descargar_historico(a.desde,a.hasta,Path(__file__).resolve().parent/"datos"/"football_data_libre",solo_local=a.solo_local)
+    except (RuntimeError,ValueError,OSError) as e:
+        p.exit(2,"Descarga/construcción incompleta. Se conserva la caché. "+str(e)+"\n")

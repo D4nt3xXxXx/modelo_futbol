@@ -141,8 +141,8 @@ if vista.startswith('⚙️'):
     fuente=st.selectbox("Fuente local",[str(x) for x in fuentes]+["Otra ruta"],format_func=lambda x: Path(x).name if x!="Otra ruta" else x)
     ruta=st.text_input("CSV histórico local",value=fuente if fuente!="Otra ruta" else str(default),key="ruta_"+opcion+"_"+fuente)
     with st.expander("Ampliar dataset gratis, sin clave"):
-        st.code(r".\.venv\Scripts\python.exe fuentes_libres.py --desde 2015 --hasta 2025",language="powershell")
-        st.caption("Football-Data: descarga histórica por temporada con caché local. xG solo si el archivo lo incluye; no se inventan estadísticas.")
+        st.code(r".\.venv\Scripts\python.exe fuentes_libres.py --desde 2015 --hasta 2025 --solo-local",language="powershell")
+        st.caption("Football-Data: importa CSV autorizados en datos/football_data_libre/cache (por ejemplo 1516_E0.csv). Comprueba condiciones de uso antes de automatizar. También puedes usar el dataset existente del repositorio.")
     with st.expander("Ampliar dataset con API-Football (opcional)"):
         st.caption("La importación es un proceso online separado. El backtest permanece offline. No se guardan claves en el repositorio.")
         st.code(r".\.venv\Scripts\python.exe api_football.py --desde 2020 --hasta 2025 --max-requests 90 --por-minuto 9",language="powershell")
