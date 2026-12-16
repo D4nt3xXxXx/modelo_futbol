@@ -41,3 +41,6 @@ El directorio de salida debe ser nuevo para no sobreescribir corridas. Incluye p
 
 ## Estado
 Auditoría estática realizada. La evaluación solicitada está bloqueada por falta de datos 2016–2018 y enero–julio 2019. No hay métricas nuevas ni una prueba real ejecutada. Las pruebas de unidad adjuntas deben ejecutarse en el entorno del proyecto. No se modifican los notebooks, modelos ni resultados de producción.
+
+## Panel visual
+La página Laboratorio predictivo permite seleccionar el experimento disponible 2021–2023 → 2024 o el original 2016–2018 → 2019, sin descarga automática. Muestra cobertura por año/liga, progreso de ejecución, comparación de acierto, Log Loss, Brier y MAE, evolución mensual, calibración, detalle por partido, historial y archivos descargables. Solo se visualizan resultados de corridas completas con manifiesto. El experimento 2024 es una alternativa de diagnóstico, no sustituye la prueba 2019 ni representa una validación independiente definitiva. No se han ejecutado corridas reales de esta versión.

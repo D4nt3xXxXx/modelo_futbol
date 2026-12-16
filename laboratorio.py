@@ -35,6 +35,13 @@ def bloquear_red():
     sys.addaudithook(guard)
 
 
+class CoberturaInsuficiente(ValueError):
+    def __init__(self, errores, cobertura):
+        self.cobertura = cobertura
+        self.errores = errores
+        super().__init__("PRUEBA BLOQUEADA. No se rellenan datos ni se consulta internet.\n" + "\n".join(errores))
+
+
 def leer_datos(path, inicio=2016, prueba=2019):
     if inicio >= prueba:
         raise ValueError("El entrenamiento debe preceder a la prueba.")
@@ -76,6 +83,7 @@ def leer_datos(path, inicio=2016, prueba=2019):
             completos = {e: float(sub[list(p)].notna().all(axis=1).mean()) if n else 0.
                          for e, p in EVENTOS.items()}
             cobertura.append(dict(liga=liga, anio=year, partidos=n,
+                semestre1=sem1, semestre2=sem2,
                 primera=str(sub.Date.min().date()) if n else None,
                 ultima=str(sub.Date.max().date()) if n else None,
                 cobertura_eventos=completos))
@@ -87,7 +95,7 @@ def leer_datos(path, inicio=2016, prueba=2019):
                 if frac < (.999999 if e == "goles" else .90):
                     errores.append(f"{liga} {year}: {e} incompleto ({frac:.1%})")
     if errores:
-        raise ValueError("PRUEBA BLOQUEADA. No se rellenan datos ni se consulta internet.\n" + "\n".join(errores))
+        raise CoberturaInsuficiente(errores, cobertura)
     cols = IDENTIDAD + sorted({c for p in STATS.values() for c in p})
     return d[cols].sort_values(IDENTIDAD).reset_index(drop=True), cobertura
 
@@ -276,9 +284,12 @@ def pronosticar(fixtures, fs, modelos, dc, corte, entrenamiento_hasta):
     return sal
 
 
-def walk(d, inicio=2016, prueba=2019):
+def walk(d, inicio=2016, prueba=2019, progreso=None):
     estado, muestras, pred, real, hist = Estado(), [], [], [], []
     week = None
+    total = int(d.Date.dt.year.eq(prueba).sum())
+    if progreso:
+        progreso("preparando", 0, total, "")
     for fecha,dia in d.groupby("Date",sort=True):
         if fecha.year < inicio or fecha.year > prueba:
             continue
@@ -288,6 +299,8 @@ def walk(d, inicio=2016, prueba=2019):
             w=(fecha.isocalendar().year,fecha.isocalendar().week)
             if w != week:
                 corte=fecha
+                if progreso:
+                    progreso("reentrenando", len(pred), total, str(fecha.date()))
                 modelos=ajustar(muestras,corte)
                 dc=ajustar_dc(pd.concat(hist,ignore_index=True),corte)
                 entrenado=max(m[0] for m in muestras)
@@ -303,6 +316,8 @@ def walk(d, inicio=2016, prueba=2019):
         anexar_entrenamiento(muestras,dia,fs)
         estado.revelar(dia)
         hist.append(dia)
+        if progreso and fecha.year == prueba:
+            progreso("prediciendo", len(pred), total, str(fecha.date()))
     return pd.DataFrame(pred),pd.DataFrame(real)
 
 
@@ -356,12 +371,20 @@ def main():
     p.add_argument("--solo-auditar",action="store_true")
     a=p.parse_args()
     bloquear_red()
-    d,cob=leer_datos(a.datos,a.inicio,a.prueba)
-    print(json.dumps(cob,ensure_ascii=False,indent=2))
+    def emitir(tipo, **kw):
+        print(json.dumps(dict(tipo=tipo, **kw), ensure_ascii=False), flush=True)
+    try:
+        d,cob=leer_datos(a.datos,a.inicio,a.prueba)
+    except CoberturaInsuficiente as exc:
+        emitir("auditoria", valido=False, cobertura=exc.cobertura, errores=exc.errores)
+        raise
+    emitir("auditoria", valido=True, cobertura=cob, errores=[])
     if a.solo_auditar: return
     out=Path(a.salida)
     out.mkdir(parents=True,exist_ok=False)
-    pred,real=walk(d,a.inicio,a.prueba)
+    pred,real=walk(d,a.inicio,a.prueba,
+        progreso=lambda etapa,n,total,fecha: emitir("progreso", etapa=etapa,n=n,total=total,fecha=fecha))
+    emitir("progreso", etapa="evaluando", n=len(pred), total=len(pred), fecha="")
     pred.to_csv(out/"predicciones_congeladas.csv",index=False)
     ph=hash_file(out/"predicciones_congeladas.csv")
     # El evaluador lee de nuevo el artefacto congelado, sin modificarlo.
