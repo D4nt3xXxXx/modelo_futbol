@@ -52,6 +52,7 @@ Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación)
 3. El candidato se activa solo si cumple el criterio. Si no lo cumple, el modelo activo sigue igual.
    - **Si cambió el método** (variables, parámetros, líneas o el código de 05/06): debe mejorar el total al menos 0,1 % y ningún mercado puede empeorar más de 0,5 %.
    - **Si el método es el mismo y solo hay datos nuevos:** el total no puede empeorar más de 0,1 % ni ningún mercado más de 0,5 %.
+   - **Ampliación de mercados:** si cambió el método sin mejorar lo que ya había, pero tampoco lo empeora, y el candidato agrega mercados o líneas nuevas, se aprueba solo. Cada línea nueva tiene que quedar "validado" o "marginal" en su propio backtest contra la frecuencia histórica, y al menos una "validado". Esto lo calcula el cuaderno 06 en `config.json` → `validacion`.
    - **Siempre se rechaza** con menos de 300 partidos en común, o si al candidato le falta alguna línea que el activo sí tiene.
 4. El modelo que deja de estar activo se guarda en `modelos_versiones/`. Cada decisión queda en `modelos_versiones/registro.csv`, y el modelo activo lleva su `version.json`.
 

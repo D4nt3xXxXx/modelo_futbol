@@ -17,6 +17,10 @@ Criterio (ver ``CRITERIO``):
   empeorar más de ``tolerancia_total`` ni ningún mercado más de ``tolerancia_mercado``.
   (Un backtest por temporadas casi no cambia con unas semanas de datos nuevos; exigir mejora
   dejaría el modelo congelado y sin aprender de los partidos recientes.)
+- AMPLIACIÓN: si cambió el método sin mejorar lo que ya había, pero tampoco lo empeora, y el
+  candidato agrega mercados o líneas nuevas, se aprueba si cada línea nueva quedó 'validado' o
+  'marginal' en su propio backtest (``config['validacion']``, contra la frecuencia histórica) y al
+  menos una quedó 'validado'.
 - Siempre se rechaza con menos de ``partidos_minimos`` partidos en común, o si al candidato le
   falta algún mercado o línea que el activo sí tiene.
 
@@ -122,8 +126,43 @@ def comparar(bt_activo, bt_candidato):
     return t, len(comunes), faltantes
 
 
-def decidir(bt_activo, bt_candidato, mismo_metodo, criterio=None):
-    """Devuelve (aprobado, motivo, tabla)."""
+ESTADOS_ACEPTABLES = ('validado', 'marginal')
+
+
+def lineas_nuevas(bt_activo, bt_candidato):
+    """Líneas (mercado, línea) que trae el candidato y el activo no tiene."""
+    la, lc = columnas_lineas(bt_activo), columnas_lineas(bt_candidato)
+    return [(m, ln) for m, ls in lc.items() for ln in ls if ln not in la.get(m, {})]
+
+
+def revisar_ampliacion(nuevas, validacion):
+    """¿Las líneas nuevas están respaldadas por su propio backtest?
+
+    Devuelve (ok, detalle). Cada línea nueva debe traer su estado en config['validacion'] y ser
+    'validado' o 'marginal' (la marginal se muestra con advertencia); al menos una debe ser 'validado'.
+    Sin información de validación no se aprueba nada automáticamente."""
+    if not nuevas:
+        return False, 'no agrega líneas nuevas'
+    if not validacion:
+        return False, 'las líneas nuevas no traen validación en config.json'
+    estados = {(m, ln): (validacion.get(m) or {}).get(str(ln), {}).get('estado') for m, ln in nuevas}
+    malas = [f'{m} {ln} ({e or "sin validación"})' for (m, ln), e in estados.items() if e not in ESTADOS_ACEPTABLES]
+    if malas:
+        return False, 'líneas nuevas sin respaldo: ' + ', '.join(malas)
+    n_val = sum(e == 'validado' for e in estados.values())
+    if n_val == 0:
+        return False, 'ninguna línea nueva queda validada'
+    n_marg = len(estados) - n_val
+    marg = f', {n_marg} marginal' + ('es' if n_marg > 1 else '') if n_marg else ''
+    return True, f'{len(estados)} líneas nuevas ({n_val} validadas{marg})'
+
+
+def decidir(bt_activo, bt_candidato, mismo_metodo, criterio=None, validacion_candidato=None):
+    """Devuelve (aprobado, motivo, tabla).
+
+    validacion_candidato: config['validacion'] del candidato, con el estado de cada línea en su backtest.
+    Se usa para aprobar una AMPLIACIÓN: método nuevo que no empeora lo que ya había y agrega mercados
+    o líneas validadas contra la frecuencia histórica."""
     cr = {**CRITERIO, **(criterio or {})}
     t, n, faltantes = comparar(bt_activo, bt_candidato)
     if faltantes:
@@ -139,10 +178,17 @@ def decidir(bt_activo, bt_candidato, mismo_metodo, criterio=None):
         if total > cr['tolerancia_total']:
             return False, f'Mismo método con datos nuevos, pero el total empeora {total:+.2%}', t
         return True, f'Mismo método con datos nuevos; no empeora (total {total:+.2%}, {n} partidos)', t
-    if total > -cr['mejora_minima']:
-        return False, (f'Cambió el método y no hay mejora verificable: total {total:+.2%} '
-                       f'(se exige {-cr["mejora_minima"]:+.2%} o mejor)'), t
-    return True, f'Cambió el método y mejora: total {total:+.2%} en {n} partidos', t
+    if total <= -cr['mejora_minima']:
+        return True, f'Cambió el método y mejora: total {total:+.2%} en {n} partidos', t
+    # Ampliación de mercados: lo que ya existía no empeora y lo nuevo está validado en su backtest
+    if total <= cr['tolerancia_total']:
+        ok, detalle = revisar_ampliacion(lineas_nuevas(bt_activo, bt_candidato), validacion_candidato)
+        if ok:
+            return True, (f'Ampliación de mercados: las líneas existentes no empeoran (total {total:+.2%}, '
+                          f'{n} partidos) y agrega {detalle}'), t
+        sin_mejora = f'Cambió el método y no hay mejora verificable: total {total:+.2%} (se exige {-cr["mejora_minima"]:+.2%} o mejor)'
+        return False, sin_mejora + ('' if detalle == 'no agrega líneas nuevas' else f'; ampliación rechazada: {detalle}'), t
+    return False, f'Cambió el método y el total empeora {total:+.2%}', t
 
 
 def _ahora():
@@ -211,7 +257,7 @@ def evaluar_candidato(proy, criterio=None, promover_si_aprueba=True):
     if bt_a is None:
         aprobado, motivo, tabla = True, 'No había modelo activo con backtest: se activa el primero', pd.DataFrame()
     else:
-        aprobado, motivo, tabla = decidir(bt_a, bt_c, bool(mismo), criterio)
+        aprobado, motivo, tabla = decidir(bt_a, bt_c, bool(mismo), criterio, cfg_c.get('validacion'))
     resumen = {'version': version, 'metodo': huella_c, 'mismo_metodo': bool(mismo), 'motivo': motivo,
                'metricas': tabla.round(5).to_dict('records') if len(tabla) else []}
     if aprobado and promover_si_aprueba:

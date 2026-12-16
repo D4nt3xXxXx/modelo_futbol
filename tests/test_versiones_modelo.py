@@ -83,7 +83,71 @@ class DecisionTests(unittest.TestCase):
         self.assertIn('corners 10.5', motivo)
 
 
+def validacion(estado='validado', excepto=None):
+    v = {m: {str(ln): {'estado': estado} for ln in ls} for m, ls in LINEAS.items()}
+    if excepto:
+        (m, ln), e = excepto
+        v[m][str(ln)] = {'estado': e}
+    return v
+
+
+class AmpliacionTests(unittest.TestCase):
+    """Método nuevo que no mejora lo existente pero agrega líneas validadas (p. ej. mercados de la sección 12)."""
+    def setUp(self):
+        self.activo = backtest(ruido=.02, quitar=('corners', 10.5))   # el activo no tiene corners 10.5
+        self.cand = backtest(ruido=.02)                               # el candidato la agrega
+
+    def test_lineas_nuevas(self):
+        self.assertEqual(vm.lineas_nuevas(self.activo, self.cand), [('corners', 10.5)])
+
+    def test_ampliacion_validada_se_aprueba(self):
+        ok, motivo, _ = vm.decidir(self.activo, self.cand, False, validacion_candidato=validacion())
+        self.assertTrue(ok, motivo)
+        self.assertIn('Ampliación de mercados', motivo)
+
+    def test_sin_validacion_no_se_aprueba(self):
+        ok, motivo, _ = vm.decidir(self.activo, self.cand, False)
+        self.assertFalse(ok)
+        self.assertIn('no traen validación', motivo)
+
+    def test_linea_nueva_que_no_supera_la_frecuencia(self):
+        v = validacion(excepto=(('corners', 10.5), 'no supera la frecuencia histórica'))
+        ok, motivo, _ = vm.decidir(self.activo, self.cand, False, validacion_candidato=v)
+        self.assertFalse(ok)
+        self.assertIn('corners 10.5', motivo)
+
+    def test_solo_marginales_no_basta(self):
+        v = validacion(excepto=(('corners', 10.5), 'marginal'))
+        ok, motivo, _ = vm.decidir(self.activo, self.cand, False, validacion_candidato=v)
+        self.assertFalse(ok)
+        self.assertIn('ninguna línea nueva queda validada', motivo)
+
+    def test_si_empeora_lo_existente_se_rechaza_aunque_amplie(self):
+        peor = backtest(ruido=.15)
+        ok, motivo, _ = vm.decidir(self.activo, peor, False, validacion_candidato=validacion())
+        self.assertFalse(ok)
+        self.assertIn('empeora', motivo)
+
+    def test_sin_lineas_nuevas_sigue_exigiendo_mejora(self):
+        ok, motivo, _ = vm.decidir(self.cand, self.cand, False, validacion_candidato=validacion())
+        self.assertFalse(ok)
+        self.assertIn('no hay mejora verificable', motivo)
+
+
 class FlujoTests(unittest.TestCase):
+    def test_ampliacion_se_activa_sola(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lineas_c = {**LINEAS, 'corners': [8.5, 9.5, 10.5]}
+            lineas_a = {**LINEAS, 'corners': [8.5, 9.5]}
+            r = proyecto(tmp, backtest(ruido=.02, quitar=('corners', 10.5)), backtest(ruido=.02),
+                         cfg_activo={'variables': ['a', 'b'], 'params': {'max_depth': 4}, 'lineas': lineas_a},
+                         cfg_cand={'variables': ['a', 'b'], 'params': {'max_depth': 4}, 'lineas': lineas_c,
+                                   'validacion': validacion()})
+            ok, motivo, _ = vm.evaluar_candidato(tmp)
+            self.assertTrue(ok, motivo)
+            self.assertEqual(open(os.path.join(r['activo'], 'xgb_goles.json')).read(), 'modelo candidato')
+            self.assertIn('Ampliación', vm.leer_version(r['activo'])['motivo'])
+
     def test_aprobado_activa_y_guarda_el_anterior(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = proyecto(tmp, backtest(ruido=.02), backtest(ruido=.02))
