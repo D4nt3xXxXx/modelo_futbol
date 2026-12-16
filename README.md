@@ -1,0 +1,33 @@
+# Modelo de fútbol
+
+Proyecto de análisis y predicción de partidos de fútbol mediante Python, notebooks Jupyter, XGBoost y una aplicación Streamlit. Incluye modelos para goles, córners, tarjetas amarillas y faltas, además de datos procesados e historial de predicciones.
+
+## Instalación en Windows (PowerShell)
+
+Desde la carpeta que contiene `app.py`, con Python 3.12 instalado:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Abrir http://localhost:8501. También puedes utilizar `abrir_app.bat` después de instalar las dependencias. Las versiones directas del entorno original se documentan en `requirements-original-versions.txt`; su disponibilidad en los índices de paquetes y la instalación no se verificaron en este entorno.
+
+## Actualizar datos y modelos
+
+```powershell
+.\.venv\Scripts\python.exe correr.py 07_prediccion_jornada.ipynb 08_seguimiento.ipynb
+```
+
+Los notebooks numerados 01–09 cubren la adquisición de datos, Dixon-Coles, Elo y XGBoost, descarga de ESPN, variables, modelos de eventos, predicción, seguimiento y comparación con cuotas. Los scripts `.bat` originales permiten ejecutar diferentes tareas. Las descargas y actualizaciones dependen de servicios externos y conexión a Internet.
+
+## Repositorio y datos
+
+Se recomienda un repositorio privado. Se conservan los archivos de datos y modelos entrenados en el ZIP; `.gitignore` evita publicar el entorno virtual, los logs, las cachés de ESPN y predicción, y el registro personal de apuestas. Las cachés se pueden regenerar mediante los notebooks. No se ha verificado el permiso de redistribución de los datos de terceros: revisar las condiciones de ESPN y Football-Data antes de compartir los datos con otras personas o hacer público el repositorio.
+
+La ruta local de los notebooks usa ahora el directorio de ejecución o la variable `MODELO_PROY` en lugar de exigir una carpeta fija en el perfil de Windows. Ejecutar los comandos desde la raíz del proyecto. El modo Google Colab original se conserva.
+
+## Subir a GitHub
+
+Con Git y GitHub CLI (`gh`) instalados, ejecutar `powershell -ExecutionPolicy Bypass -File .\SUBIR_GITHUB.ps1`. El script crea un repositorio privado nuevo llamado `modelo_futbol` si no existe y realiza el primer push. No sobrescribe un repositorio existente. Puede consultar el contenido que se publicará antes de continuar.

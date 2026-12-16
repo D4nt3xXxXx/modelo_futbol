@@ -1,0 +1,283 @@
+event_id,liga,fecha_utc,local,visita
+401879203,eng.1,2026-12-19T12:30Z,Brentford,Newcastle United
+401878740,eng.1,2026-12-19T15:00Z,AFC Bournemouth,Coventry City
+401879201,eng.1,2026-12-19T15:00Z,Leeds United,Fulham
+401879199,eng.1,2026-12-19T15:00Z,Manchester City,Hull City
+401879200,eng.1,2026-12-19T17:30Z,Liverpool,Tottenham Hotspur
+401878739,eng.1,2026-12-20T14:00Z,Brighton & Hove Albion,Ipswich Town
+401879198,eng.1,2026-12-20T14:00Z,Nottingham Forest,Everton
+401878738,eng.1,2026-12-20T14:00Z,Sunderland,Crystal Palace
+401879204,eng.1,2026-12-20T16:30Z,Arsenal,Manchester United
+401879202,eng.1,2026-12-21T20:00Z,Chelsea,Aston Villa
+401878737,eng.1,2026-12-26T12:30Z,Aston Villa,Leeds United
+401879197,eng.1,2026-12-26T15:00Z,Everton,Sunderland
+401878734,eng.1,2026-12-26T15:00Z,Fulham,Brighton & Hove Albion
+401879196,eng.1,2026-12-26T15:00Z,Ipswich Town,Brentford
+401878731,eng.1,2026-12-26T15:00Z,Tottenham Hotspur,AFC Bournemouth
+401878733,eng.1,2026-12-26T17:30Z,Hull City,Liverpool
+401878732,eng.1,2026-12-26T20:00Z,Newcastle United,Manchester City
+401878736,eng.1,2026-12-27T14:00Z,Coventry City,Chelsea
+401879195,eng.1,2026-12-27T16:30Z,Manchester United,Nottingham Forest
+401878735,eng.1,2026-12-27T19:00Z,Crystal Palace,Arsenal
+401879190,eng.1,2026-12-29T19:30Z,Hull City,Leeds United
+401879186,eng.1,2026-12-29T19:30Z,Tottenham Hotspur,Brighton & Hove Albion
+401879192,eng.1,2026-12-29T20:15Z,Everton,Manchester City
+401878730,eng.1,2026-12-30T19:30Z,Coventry City,Brentford
+401879193,eng.1,2026-12-30T19:30Z,Crystal Palace,AFC Bournemouth
+401879191,eng.1,2026-12-30T19:30Z,Fulham,Arsenal
+401879188,eng.1,2026-12-30T19:30Z,Manchester United,Sunderland
+401879187,eng.1,2026-12-30T19:30Z,Newcastle United,Nottingham Forest
+401879194,eng.1,2026-12-30T20:15Z,Aston Villa,Liverpool
+401879189,eng.1,2026-12-30T20:15Z,Ipswich Town,Chelsea
+401879182,eng.1,2027-01-01T20:00Z,Leeds United,Everton
+401878728,eng.1,2027-01-02T12:30Z,Brighton & Hove Albion,Manchester United
+401879185,eng.1,2027-01-02T15:00Z,Arsenal,Ipswich Town
+401879184,eng.1,2027-01-02T15:00Z,Brentford,Crystal Palace
+401879181,eng.1,2027-01-02T15:00Z,Liverpool,Coventry City
+401879179,eng.1,2027-01-02T15:00Z,Nottingham Forest,Fulham
+401879178,eng.1,2027-01-02T15:00Z,Sunderland,Hull City
+401878729,eng.1,2027-01-02T17:30Z,AFC Bournemouth,Aston Villa
+401879183,eng.1,2027-01-03T14:00Z,Chelsea,Newcastle United
+401879180,eng.1,2027-01-03T16:30Z,Manchester City,Tottenham Hotspur
+401879177,eng.1,2027-01-05T19:30Z,Arsenal,Brentford
+401879176,eng.1,2027-01-05T19:30Z,Brighton & Hove Albion,AFC Bournemouth
+401879174,eng.1,2027-01-05T19:30Z,Everton,Aston Villa
+401879169,eng.1,2027-01-05T19:30Z,Nottingham Forest,Hull City
+401878727,eng.1,2027-01-05T20:15Z,Sunderland,Liverpool
+401879175,eng.1,2027-01-06T19:30Z,Crystal Palace,Chelsea
+401879173,eng.1,2027-01-06T19:30Z,Fulham,Tottenham Hotspur
+401879172,eng.1,2027-01-06T19:30Z,Ipswich Town,Coventry City
+401879171,eng.1,2027-01-06T20:15Z,Leeds United,Manchester City
+401879170,eng.1,2027-01-07T20:00Z,Manchester United,Newcastle United
+401878724,eng.1,2027-01-16T12:30Z,Coventry City,Everton
+401879167,eng.1,2027-01-16T15:00Z,Chelsea,Sunderland
+401878723,eng.1,2027-01-16T15:00Z,Hull City,Arsenal
+401879166,eng.1,2027-01-16T15:00Z,Liverpool,Crystal Palace
+401878722,eng.1,2027-01-16T15:00Z,Manchester City,Nottingham Forest
+401878721,eng.1,2027-01-16T15:00Z,Newcastle United,Fulham
+401878725,eng.1,2027-01-16T17:30Z,Aston Villa,Manchester United
+401878726,eng.1,2027-01-17T14:00Z,AFC Bournemouth,Ipswich Town
+401879165,eng.1,2027-01-17T16:30Z,Tottenham Hotspur,Leeds United
+401879168,eng.1,2027-01-18T20:00Z,Brentford,Brighton & Hove Albion
+401878719,eng.1,2027-01-23T15:00Z,Fulham,Aston Villa
+401879161,eng.1,2027-01-23T15:00Z,Ipswich Town,Hull City
+401878720,eng.1,2027-01-23T17:30Z,Arsenal,Newcastle United
+401879164,eng.1,2027-01-23T20:00Z,Brighton & Hove Albion,Manchester City
+401879163,eng.1,2027-01-24T14:00Z,Crystal Palace,Tottenham Hotspur
+401879162,eng.1,2027-01-24T14:00Z,Everton,Brentford
+401878717,eng.1,2027-01-24T14:00Z,Nottingham Forest,AFC Bournemouth
+401879159,eng.1,2027-01-24T14:00Z,Sunderland,Coventry City
+401878718,eng.1,2027-01-24T16:30Z,Manchester United,Liverpool
+401879160,eng.1,2027-01-25T20:00Z,Leeds United,Chelsea
+401879155,eng.1,2027-01-30T12:30Z,Liverpool,Everton
+401878716,eng.1,2027-01-30T15:00Z,Aston Villa,Ipswich Town
+401878713,eng.1,2027-01-30T15:00Z,Newcastle United,Brighton & Hove Albion
+401878714,eng.1,2027-01-30T17:30Z,Chelsea,Nottingham Forest
+401879158,eng.1,2027-01-31T14:00Z,AFC Bournemouth,Fulham
+401879157,eng.1,2027-01-31T14:00Z,Coventry City,Leeds United
+401879156,eng.1,2027-01-31T14:00Z,Hull City,Crystal Palace
+401879153,eng.1,2027-01-31T14:00Z,Tottenham Hotspur,Sunderland
+401879154,eng.1,2027-01-31T16:30Z,Manchester City,Arsenal
+643979,esp.1,2023-02-11T15:15Z,Almería,Real Betis
+643973,esp.1,2023-02-11T17:30Z,Sevilla,Mallorca
+643974,esp.1,2023-02-11T20:00Z,Valencia,Athletic Club
+643976,esp.1,2023-02-13T20:00Z,Espanyol,Real Sociedad
+643971,esp.1,2023-02-15T20:00Z,Real Madrid,Elche
+401882758,esp.1,2026-12-19T13:00Z,Sevilla,Racing Santander
+401882757,esp.1,2026-12-19T15:15Z,Valencia,Espanyol
+401882760,esp.1,2026-12-19T17:30Z,Osasuna,Villarreal
+401882762,esp.1,2026-12-19T20:00Z,Barcelona,Real Sociedad
+401882759,esp.1,2026-12-20T13:00Z,Rayo Vallecano,Málaga
+401882764,esp.1,2026-12-20T15:15Z,Celta Vigo,Atlético Madrid
+401882766,esp.1,2026-12-20T17:30Z,Alavés,Elche
+401882761,esp.1,2026-12-20T17:30Z,Getafe,Levante
+401882763,esp.1,2026-12-20T20:00Z,Deportivo,Real Madrid
+401882765,esp.1,2026-12-21T20:00Z,Athletic Club,Real Betis
+401882750,esp.1,2027-01-02T13:00Z,Rayo Vallecano,Atlético Madrid
+401882753,esp.1,2027-01-02T15:15Z,Levante,Valencia
+401882748,esp.1,2027-01-02T17:30Z,Real Sociedad,Osasuna
+401882754,esp.1,2027-01-02T20:00Z,Espanyol,Barcelona
+401882747,esp.1,2027-01-03T13:00Z,Villarreal,Sevilla
+401882749,esp.1,2027-01-03T15:15Z,Real Madrid,Getafe
+401882752,esp.1,2027-01-03T17:30Z,Málaga,Elche
+401882751,esp.1,2027-01-03T17:30Z,Racing Santander,Athletic Club
+401882755,esp.1,2027-01-03T20:00Z,Celta Vigo,Deportivo
+401882756,esp.1,2027-01-04T20:00Z,Real Betis,Alavés
+401882746,esp.1,2027-01-10T20:00Z,Alavés,Real Sociedad
+401882745,esp.1,2027-01-10T20:00Z,Athletic Club,Villarreal
+401882744,esp.1,2027-01-10T20:00Z,Atlético Madrid,Racing Santander
+401882743,esp.1,2027-01-10T20:00Z,Deportivo,Rayo Vallecano
+401882742,esp.1,2027-01-10T20:00Z,Elche,Getafe
+401882741,esp.1,2027-01-10T20:00Z,Espanyol,Real Betis
+401882740,esp.1,2027-01-10T20:00Z,Osasuna,Barcelona
+401882739,esp.1,2027-01-10T20:00Z,Real Madrid,Levante
+401882738,esp.1,2027-01-10T20:00Z,Sevilla,Celta Vigo
+401882737,esp.1,2027-01-10T20:00Z,Valencia,Málaga
+401882736,esp.1,2027-01-17T20:00Z,Atlético Madrid,Real Sociedad
+401882733,esp.1,2027-01-17T20:00Z,Barcelona,Elche
+401882734,esp.1,2027-01-17T20:00Z,Celta Vigo,Valencia
+401882732,esp.1,2027-01-17T20:00Z,Getafe,Athletic Club
+401882731,esp.1,2027-01-17T20:00Z,Levante,Espanyol
+401882730,esp.1,2027-01-17T20:00Z,Málaga,Real Madrid
+401882729,esp.1,2027-01-17T20:00Z,Racing Santander,Osasuna
+401882728,esp.1,2027-01-17T20:00Z,Rayo Vallecano,Sevilla
+401882735,esp.1,2027-01-17T20:00Z,Real Betis,Deportivo
+401882727,esp.1,2027-01-17T20:00Z,Villarreal,Alavés
+401882726,esp.1,2027-01-24T20:00Z,Alavés,Barcelona
+401882725,esp.1,2027-01-24T20:00Z,Athletic Club,Levante
+401882724,esp.1,2027-01-24T20:00Z,Deportivo,Atlético Madrid
+401882723,esp.1,2027-01-24T20:00Z,Elche,Rayo Vallecano
+401882722,esp.1,2027-01-24T20:00Z,Espanyol,Villarreal
+401882721,esp.1,2027-01-24T20:00Z,Getafe,Osasuna
+401882720,esp.1,2027-01-24T20:00Z,Racing Santander,Celta Vigo
+401882719,esp.1,2027-01-24T20:00Z,Real Madrid,Real Betis
+401882718,esp.1,2027-01-24T20:00Z,Real Sociedad,Málaga
+401882717,esp.1,2027-01-24T20:00Z,Valencia,Sevilla
+401882716,esp.1,2027-01-31T20:00Z,Atlético Madrid,Espanyol
+401882713,esp.1,2027-01-31T20:00Z,Barcelona,Valencia
+401882714,esp.1,2027-01-31T20:00Z,Celta Vigo,Getafe
+401882712,esp.1,2027-01-31T20:00Z,Levante,Real Sociedad
+401882711,esp.1,2027-01-31T20:00Z,Málaga,Alavés
+401882710,esp.1,2027-01-31T20:00Z,Osasuna,Deportivo
+401882709,esp.1,2027-01-31T20:00Z,Rayo Vallecano,Real Madrid
+401882715,esp.1,2027-01-31T20:00Z,Real Betis,Elche
+401882708,esp.1,2027-01-31T20:00Z,Sevilla,Athletic Club
+401882707,esp.1,2027-01-31T20:00Z,Villarreal,Racing Santander
+541954,fra.1,2020-03-13T19:45Z,Lyon,Stade de Reims
+541948,fra.1,2020-03-14T16:30Z,Montpellier,Marseille
+541947,fra.1,2020-03-14T19:00Z,Brest,Lille
+541951,fra.1,2020-03-14T19:00Z,Nantes,Nimes
+541945,fra.1,2020-03-14T19:00Z,SC Amiens,Angers
+541946,fra.1,2020-03-14T19:00Z,Strasbourg,Dijon FCO
+541949,fra.1,2020-03-14T19:00Z,Toulouse,Metz
+541953,fra.1,2020-03-15T14:00Z,Bordeaux,Stade Rennais
+541952,fra.1,2020-03-15T16:00Z,AS Monaco,Saint-Étienne
+541950,fra.1,2020-03-15T20:00Z,Paris Saint-Germain,Nice
+541962,fra.1,2020-03-18T20:00Z,Strasbourg,Paris Saint-Germain
+541935,fra.1,2020-03-20T19:45Z,Lille,AS Monaco
+541938,fra.1,2020-03-21T16:30Z,Stade Rennais,Lyon
+541944,fra.1,2020-03-21T19:00Z,Angers,Toulouse
+541942,fra.1,2020-03-21T19:00Z,Dijon FCO,SC Amiens
+541937,fra.1,2020-03-21T19:00Z,Metz,Brest
+541939,fra.1,2020-03-21T19:00Z,Nice,Montpellier
+541936,fra.1,2020-03-21T19:00Z,Nimes,Bordeaux
+541943,fra.1,2020-03-22T14:00Z,Saint-Étienne,Strasbourg
+541940,fra.1,2020-03-22T16:00Z,Stade de Reims,Nantes
+541941,fra.1,2020-03-22T20:00Z,Marseille,Paris Saint-Germain
+541926,fra.1,2020-04-04T15:30Z,Montpellier,Lille
+541932,fra.1,2020-04-04T17:15Z,Toulouse,Saint-Étienne
+541929,fra.1,2020-04-05T13:00Z,AS Monaco,Nantes
+541934,fra.1,2020-04-05T15:00Z,Bordeaux,Stade de Reims
+541930,fra.1,2020-04-05T15:00Z,Dijon FCO,Nice
+541933,fra.1,2020-04-05T15:00Z,SC Amiens,Stade Rennais
+541925,fra.1,2020-04-05T15:00Z,Strasbourg,Angers
+541927,fra.1,2020-04-05T19:00Z,Brest,Marseille
+541931,fra.1,2020-04-05T23:00Z,Lyon,Nimes
+541928,fra.1,2020-04-05T23:00Z,Paris Saint-Germain,Metz
+541920,fra.1,2020-04-11T18:00Z,Angers,Paris Saint-Germain
+541921,fra.1,2020-04-11T18:00Z,Bordeaux,SC Amiens
+541915,fra.1,2020-04-11T18:00Z,Brest,AS Monaco
+541916,fra.1,2020-04-11T18:00Z,Marseille,Dijon FCO
+541917,fra.1,2020-04-11T18:00Z,Metz,Lille
+541918,fra.1,2020-04-11T18:00Z,Nantes,Lyon
+541923,fra.1,2020-04-11T18:00Z,Nice,Strasbourg
+541919,fra.1,2020-04-11T18:00Z,Nimes,Montpellier
+541922,fra.1,2020-04-11T18:00Z,Saint-Étienne,Stade Rennais
+541924,fra.1,2020-04-11T18:00Z,Stade de Reims,Toulouse
+541906,fra.1,2020-04-18T18:00Z,AS Monaco,Bordeaux
+541905,fra.1,2020-04-18T18:00Z,Dijon FCO,Angers
+541911,fra.1,2020-04-18T18:00Z,Lille,Nice
+541914,fra.1,2020-04-18T18:00Z,Montpellier,Stade de Reims
+541913,fra.1,2020-04-18T18:00Z,Paris Saint-Germain,Saint-Étienne
+541912,fra.1,2020-04-18T18:00Z,SC Amiens,Nimes
+541909,fra.1,2020-04-18T18:00Z,Stade Rennais,Metz
+541907,fra.1,2020-04-18T18:00Z,Strasbourg,Brest
+541910,fra.1,2020-04-18T18:00Z,Toulouse,Nantes
+541908,fra.1,2020-04-19T19:00Z,Lyon,Marseille
+541904,fra.1,2020-04-26T18:00Z,Bordeaux,Toulouse
+541899,fra.1,2020-04-26T18:00Z,Brest,Montpellier
+541895,fra.1,2020-04-26T18:00Z,Lyon,AS Monaco
+541900,fra.1,2020-04-26T18:00Z,Marseille,Nice
+541897,fra.1,2020-04-26T18:00Z,Metz,Dijon FCO
+541902,fra.1,2020-04-26T18:00Z,Nantes,SC Amiens
+541898,fra.1,2020-04-26T18:00Z,Nimes,Lille
+541896,fra.1,2020-04-26T18:00Z,Saint-Étienne,Angers
+541901,fra.1,2020-04-26T18:00Z,Stade de Reims,Paris Saint-Germain
+541903,fra.1,2020-04-26T18:00Z,Stade Rennais,Strasbourg
+541893,fra.1,2020-05-02T18:00Z,Angers,Stade Rennais
+541889,fra.1,2020-05-02T18:00Z,AS Monaco,Metz
+541887,fra.1,2020-05-02T18:00Z,Dijon FCO,Lyon
+541894,fra.1,2020-05-02T18:00Z,Lille,Stade de Reims
+541885,fra.1,2020-05-02T18:00Z,Montpellier,Bordeaux
+541890,fra.1,2020-05-02T18:00Z,Nice,Nantes
+541886,fra.1,2020-05-02T18:00Z,Paris Saint-Germain,Brest
+541892,fra.1,2020-05-02T18:00Z,SC Amiens,Saint-Étienne
+541888,fra.1,2020-05-02T18:00Z,Strasbourg,Marseille
+541891,fra.1,2020-05-02T18:00Z,Toulouse,Nimes
+541876,fra.1,2020-05-09T18:00Z,Bordeaux,Angers
+541880,fra.1,2020-05-09T18:00Z,Lyon,Montpellier
+541875,fra.1,2020-05-09T18:00Z,Marseille,AS Monaco
+541881,fra.1,2020-05-09T18:00Z,Metz,Nice
+541877,fra.1,2020-05-09T18:00Z,Nantes,Brest
+541884,fra.1,2020-05-09T18:00Z,Nimes,Strasbourg
+541879,fra.1,2020-05-09T18:00Z,Saint-Étienne,Lille
+541883,fra.1,2020-05-09T18:00Z,Stade de Reims,SC Amiens
+541878,fra.1,2020-05-09T18:00Z,Stade Rennais,Dijon FCO
+541882,fra.1,2020-05-09T18:00Z,Toulouse,Paris Saint-Germain
+541866,fra.1,2020-05-16T18:00Z,Angers,Lyon
+541874,fra.1,2020-05-16T18:00Z,AS Monaco,Toulouse
+541869,fra.1,2020-05-16T18:00Z,Brest,Nimes
+541873,fra.1,2020-05-16T18:00Z,Dijon FCO,Stade de Reims
+541870,fra.1,2020-05-16T18:00Z,Lille,SC Amiens
+541867,fra.1,2020-05-16T18:00Z,Marseille,Metz
+541868,fra.1,2020-05-16T18:00Z,Montpellier,Nantes
+541871,fra.1,2020-05-16T18:00Z,Nice,Saint-Étienne
+541872,fra.1,2020-05-16T18:00Z,Paris Saint-Germain,Stade Rennais
+541865,fra.1,2020-05-16T18:00Z,Strasbourg,Bordeaux
+541859,fra.1,2020-05-23T18:00Z,Bordeaux,Lille
+541857,fra.1,2020-05-23T18:00Z,Lyon,Brest
+541856,fra.1,2020-05-23T18:00Z,Metz,Angers
+541864,fra.1,2020-05-23T18:00Z,Nantes,Strasbourg
+541863,fra.1,2020-05-23T18:00Z,Nimes,Paris Saint-Germain
+541858,fra.1,2020-05-23T18:00Z,Saint-Étienne,Dijon FCO
+541862,fra.1,2020-05-23T18:00Z,SC Amiens,Nice
+541860,fra.1,2020-05-23T18:00Z,Stade de Reims,Marseille
+541855,fra.1,2020-05-23T18:00Z,Stade Rennais,AS Monaco
+541861,fra.1,2020-05-23T18:00Z,Toulouse,Montpellier
+746714,fra.1,2026-05-17T19:00Z,Nantes,Toulouse
+401876367,fra.1,2027-01-02T16:00Z,Brest,Marseille
+401876363,fra.1,2027-01-02T20:00Z,AS Monaco,Nice
+401876364,fra.1,2027-01-02T20:00Z,Lorient,AJ Auxerre
+401876361,fra.1,2027-01-02T20:00Z,Toulouse,Angers
+401876360,fra.1,2027-01-02T20:00Z,Troyes,Stade Rennais
+401876366,fra.1,2027-01-03T14:00Z,Le Mans,Lyon
+401876365,fra.1,2027-01-03T16:15Z,Lille,Strasbourg
+401876362,fra.1,2027-01-03T16:15Z,Paris FC,Le Havre AC
+401876359,fra.1,2027-01-03T19:45Z,Lens,Paris Saint-Germain
+401876355,fra.1,2027-01-15T19:45Z,Marseille,Lille
+401876358,fra.1,2027-01-16T16:15Z,Angers,Paris Saint-Germain
+401876357,fra.1,2027-01-16T19:45Z,AJ Auxerre,Troyes
+401876353,fra.1,2027-01-16T19:45Z,Nice,Le Havre AC
+401876351,fra.1,2027-01-16T19:45Z,Stade Rennais,Lens
+401876350,fra.1,2027-01-16T19:45Z,Strasbourg,Le Mans
+401876352,fra.1,2027-01-17T14:00Z,Paris FC,Toulouse
+401876354,fra.1,2027-01-17T16:15Z,AS Monaco,Brest
+401876356,fra.1,2027-01-17T19:45Z,Lyon,Lorient
+401876341,fra.1,2027-01-22T19:45Z,Troyes,AS Monaco
+401876346,fra.1,2027-01-23T16:15Z,Lille,Paris FC
+401876348,fra.1,2027-01-23T19:45Z,Le Mans,Angers
+401876347,fra.1,2027-01-23T19:45Z,Lens,Brest
+401876344,fra.1,2027-01-23T19:45Z,Paris Saint-Germain,AJ Auxerre
+401876342,fra.1,2027-01-23T19:45Z,Toulouse,Nice
+401876349,fra.1,2027-01-24T14:00Z,Le Havre AC,Stade Rennais
+401876345,fra.1,2027-01-24T16:15Z,Lorient,Marseille
+401876343,fra.1,2027-01-24T19:45Z,Strasbourg,Lyon
+401876339,fra.1,2027-01-29T19:45Z,Brest,Strasbourg
+401876335,fra.1,2027-01-30T16:15Z,AS Monaco,Paris Saint-Germain
+401876340,fra.1,2027-01-30T19:45Z,Angers,Le Havre AC
+401876338,fra.1,2027-01-30T19:45Z,Le Mans,Nice
+401876334,fra.1,2027-01-30T19:45Z,Paris FC,AJ Auxerre
+401876332,fra.1,2027-01-30T19:45Z,Toulouse,Lens
+401876333,fra.1,2027-01-31T14:00Z,Stade Rennais,Lorient
+401876336,fra.1,2027-01-31T16:15Z,Marseille,Troyes
+401876337,fra.1,2027-01-31T19:45Z,Lyon,Lille

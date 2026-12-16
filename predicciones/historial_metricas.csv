@@ -1,0 +1,2 @@
+fecha,tipo,partidos_evaluados,bt_partidos,bt_acierto_goles,bt_mejora_vs_simple_goles,bt_acierto_corners,bt_mejora_vs_simple_corners,bt_acierto_amarillas,bt_mejora_vs_simple_amarillas,bt_acierto_faltas,bt_mejora_vs_simple_faltas,bt_acierto_eventos
+2026-12-15 21:56,seguimiento,0,4776,0.6790201005025126,0.009028356341008516,0.6269367671691792,0.0033145921938361545,0.6689698492462312,0.013080044674852945,0.6882328308207705,0.018302243625990013,0.6646177315147165

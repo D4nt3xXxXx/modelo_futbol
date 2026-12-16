@@ -1,0 +1,13 @@
+pandas
+numpy
+scipy
+scikit-learn
+xgboost
+requests
+matplotlib
+ipykernel
+soccerdata
+openpyxl
+streamlit
+
+altair

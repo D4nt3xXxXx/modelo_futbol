@@ -1,0 +1,25 @@
+# Python / entornos virtuales
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+# Datos temporales y cachés recuperables
+/datos/_prediccion/
+/datos/espn_raw/
+/logs/
+# Registro personal y resultados manuales
+/predicciones/registro_apuestas*.xlsx
+/predicciones/resultados_manuales.csv
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+.vscode/
