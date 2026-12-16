@@ -61,6 +61,49 @@ LABELS = {
 PROB_FIELDS = ['result H','result D','result A','over25 1','over25 0','btts 1','btts 0']
 def friendly(key):
     return LABELS.get(key, key.replace('_',' ').capitalize())
+
+COUNT_LINES = {
+    'total_corners':('Córners totales',[7.5,8.5,9.5,10.5,11.5,12.5]),
+    'home_corners':('Córners local',[3.5,4.5,5.5,6.5]),
+    'away_corners':('Córners visitante',[2.5,3.5,4.5,5.5]),
+    'total_yellow':('Tarjetas amarillas',[2.5,3.5,4.5,5.5,6.5]),
+    'total_red':('Tarjetas rojas',[0.5,1.5]),
+    'total_fouls':('Faltas totales',[18.5,20.5,22.5,24.5,26.5]),
+    'total_shots':('Remates totales',[19.5,21.5,23.5,25.5,27.5]),
+    'total_target':('Remates al arco',[5.5,6.5,7.5,8.5,9.5]),
+    'total_goals':('Goles totales',[0.5,1.5,2.5,3.5,4.5])
+}
+
+def count_probabilities(row):
+    # Empirical out-of-sample residual distribution, restricted to earlier dates.
+    # This is exploratory, not independently calibrated on future matches.
+    path=MODELS/'test_predictions.csv'
+    if not path.is_file(): return []
+    hist=load_data(str(path)).copy()
+    required={'date','league','target','actual','prediction'}
+    if not required.issubset(hist.columns): return []
+    dates=pd.to_datetime(hist['date'],errors='coerce')
+    cutoff=pd.Timestamp(str(row['Fecha Colombia'])[:10])
+    hist=hist[(dates<cutoff)&(hist.league==row['Liga'])]
+    result=[]
+    for key,(name,lines) in COUNT_LINES.items():
+        mu=row.get(key,np.nan)
+        if pd.isna(mu) or not np.isfinite(mu): continue
+        sample=hist[hist.target==key]
+        actual=pd.to_numeric(sample.actual,errors='coerce')
+        predicted=pd.to_numeric(sample.prediction,errors='coerce')
+        residual=(actual-predicted).dropna()
+        residual=residual[np.isfinite(residual)]
+        n=len(residual)
+        if n<50: continue
+        simulated=np.maximum(0,float(mu)+residual.to_numpy())
+        for line in lines:
+            # Half-integer lines avoid push outcomes; +1 smoothing avoids exact 0/100.
+            over=(int((simulated>line).sum())+1)/(n+2)
+            result.append({'Mercado':name,'Línea':line,'Más de (%)':round(100*over,2),'Menos de (%)':round(100*(1-over),2),'Muestra histórica':n})
+    return result
+
+
 def show_jornada(table):
     visible=table.drop(columns=['event_id'],errors='ignore').copy()
     probs=[k for k in PROB_FIELDS if k in visible]
@@ -82,6 +125,13 @@ def show_jornada(table):
         if quantities: st.dataframe(pd.DataFrame(quantities),hide_index=True,use_container_width=True)
         st.markdown('**Probabilidades del encuentro**')
         st.dataframe(pd.DataFrame([{'Pronóstico':friendly(k),'Probabilidad (%)':round(float(row[k])*100,2)} for k in probs if pd.notna(row[k])]),hide_index=True,use_container_width=True)
+        st.markdown('**Probabilidades estimadas por línea: córners, tarjetas, faltas y remates**')
+        lines=count_probabilities(row)
+        if lines:
+            st.dataframe(pd.DataFrame(lines),hide_index=True,use_container_width=True)
+            st.caption('Estimación exploratoria por errores históricos del modelo en la misma liga, usando únicamente fechas anteriores al encuentro. No es una probabilidad calibrada ni una cuota real. Mínimo 50 observaciones.')
+        else:
+            st.info('No hay suficientes errores históricos anteriores al encuentro para estimar probabilidades por línea. Comprueba test_predictions.csv en la carpeta de modelos.')
         with st.expander('Tabla completa de la jornada',expanded=True):
             st.dataframe(visible.round(2),hide_index=True,use_container_width=True)
         st.download_button('Descargar pronósticos CSV',visible.round(2).to_csv(index=False).encode('utf-8-sig'),'jornada_v2.csv','text/csv')
@@ -92,7 +142,7 @@ def show_jornada(table):
             if pd.notna(p) and np.isfinite(p) and 0<=p<=1:
                 options.append({'event_id':str(r['event_id']),'Partido':r['Partido'],'Liga':r['Liga'],'Mercado':'Resultado' if k.startswith('result') else 'Goles' if k.startswith('over25') else 'Ambos marcan','Pronóstico':friendly(k),'Probabilidad del modelo (%)':round(float(p)*100,2)})
     with tab2:
-        st.caption('Probabilidades directas de los clasificadores. Las cantidades de córners, tarjetas, faltas y remates no se convierten en probabilidades sin validar su distribución.')
+        st.caption('Probabilidades directas de los clasificadores. Las estimaciones exploratorias por línea se muestran en el detalle individual; no se mezclan con los clasificadores directos.')
         if options:
             opt=pd.DataFrame(options)
             market=st.selectbox('Mercado',['Todos']+sorted(opt['Mercado'].unique().tolist()))
