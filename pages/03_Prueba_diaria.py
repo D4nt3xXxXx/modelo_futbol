@@ -38,9 +38,14 @@ if d.empty:
 a,b,c=st.columns(3)
 a.metric("Partidos",len(pred));b.metric("Mercados / selecciones",len(d));c.metric("Histórico desde 2022",f"{len(hist):,}")
 st.caption("Cada línea histórica usa solo fechas anteriores al día local de generación del pronóstico, excluye datos faltantes y exige 20 partidos por condición para el filtro automático.")
-pct={x:st.column_config.NumberColumn(format="percent") for x in ("prob_modelo","historico_local","historico_visita","score")}
-pct["cuota_teorica"]=st.column_config.NumberColumn(format="%.2f")
-pct["cuota"]=st.column_config.NumberColumn(format="%.2f")
+pct={x:st.column_config.NumberColumn(label,format="percent") for x,label in (
+    ("prob_modelo","Probabilidad del modelo"),("historico_local","Frecuencia local en casa"),
+    ("historico_visita","Frecuencia visitante fuera"),("score","Filtro histórico/modelo"))}
+pct["cuota_teorica"]=st.column_config.NumberColumn("Cuota teórica",format="%.2f")
+pct["cuota"]=st.column_config.NumberColumn("Cuota simulada / aportada",format="%.2f")
+pct.update({"partido":"Partido","competicion":"Competición","mercado_nombre":"Mercado",
+    "seleccion":st.column_config.TextColumn("Selección (nombre descriptivo)",width="large"),
+    "n_local":"Muestra local","n_visita":"Muestra visitante","casa":"Fuente / casa"})
 with st.expander("Resumen de cantidades esperadas por partido"):
     cols=["local","visita","competicion"]+[x for x in ("goles_total","corners_total","amarillas_total","faltas_total") if x in pred]
     st.dataframe(pred[cols].rename(columns={"local":"Local","visita":"Visitante","competicion":"Competición",
@@ -62,10 +67,16 @@ with st.expander("Selección de mayor probabilidad por mercado"):
     st.dataframe(best[["partido","mercado_nombre","seleccion","prob_modelo","cuota_teorica","score"]],
         hide_index=True,use_container_width=True,column_config=pct)
 st.subheader("2 · Generador automático de boletos de prueba")
+strategy=st.radio("Objetivo del simulador",["Aproximar cuota objetivo sin superarla","Priorizar filtro de confianza"],horizontal=True)
+goal=strategy.startswith("Aproximar")
 a,b,c=st.columns(3)
-cap=a.number_input("Cuota máxima teórica / importada",min_value=1.01,max_value=40.,value=40.,step=.5)
-n=b.slider("Máximo de selecciones",1,4,3)
-threshold=c.slider("Mínimo modelo e histórico",0.,.95,.65,.05)
+cap=a.number_input("Cuota objetivo (máximo)" if goal else "Cuota máxima",min_value=1.01,max_value=40.,value=40.,step=.5)
+n=b.slider("Máximo de selecciones (partidos distintos)",1,10,min(4,max(1,len(pred))))
+threshold=c.slider("Mínimo modelo e histórico por selección",0.,.95,.65,.05)
+st.caption("Las cuotas decimales se multiplican, no se suman. El modo objetivo busca aproximarse por debajo de la cifra, respetando el filtro y sin repetir partidos.")
+if goal:
+    st.info("Una cuota teórica de 40 equivale al 2,5 % de probabilidad conjunta bajo independencia. "
+            "El objetivo de cuota alta no equivale a alta confianza.")
 mode=st.radio("Origen de cuotas",["Teóricas automáticas (sin API)","CSV de cuotas aportadas"],horizontal=True)
 if mode.startswith("Teóricas"):
     eligible=view[(view.prob_modelo>0)&(view.prob_modelo<1)].copy()
@@ -91,13 +102,26 @@ st.caption("Los boletos se recalculan automáticamente. Criterio heurístico: m�
 if eligible.empty:
     st.warning("Sin cuotas compatibles.")
     st.stop()
-options=tickets(eligible,cap,n,threshold)
+if goal and mode.startswith("Teóricas") and threshold>0:
+    max_legs=min(n,eligible.event_id.nunique())
+    bound=min(cap,threshold**(-max_legs))
+    if bound<cap-1e-8:
+        st.warning(f"Con {max_legs} partidos distintos y un mínimo de {threshold:.0%} por selección, "
+                   f"el máximo teórico posible es {bound:.2f}; no se puede alcanzar {cap:.2f} con estos filtros.")
+options=tickets(eligible,cap,n,threshold,objetivo=goal)
+if goal and options:
+    closest=max(options,key=lambda t:t["cuota"])
+    st.metric("Mayor cuota simulada encontrada",f"{closest['cuota']:.2f}",
+        f"Objetivo {cap:.2f}",delta_color="off")
+    if closest["cuota"]<cap*.95:
+        st.caption("El objetivo queda lejos con los pronósticos disponibles. No se reduce el filtro automáticamente ni se inventan cuotas.")
+    options=sorted(options,key=lambda t:t["cuota"],reverse=True)
 if not options:
     st.warning("Ningún boleto cumple los filtros. No se fuerza una selección; consulta las probabilidades de arriba.")
 else:
     for t in options:
         with st.container(border=True):
-            st.subheader(f"Boleto virtual · {t['n']} selección(es)")
+            st.subheader(f"Boleto virtual · {t['n']} selección(es) · cuota {t['cuota']:.2f}")
             st.caption(t["casa"])
             legs=pd.DataFrame(t["legs"])
             st.dataframe(legs[["partido","mercado_nombre","seleccion","prob_modelo","historico_local",
@@ -105,7 +129,8 @@ else:
             a,b,c=st.columns(3)
             a.metric("Cuota total teórica" if mode.startswith("Teóricas") else "Cuota combinada de referencia",f"{t['cuota']:.2f}")
             b.metric("Prob. conjunta (independencia)",f"{t['prob_independencia']:.1%}")
-            c.metric("Score de selección",f"{t['score']:.1%}")
+            c.metric("Prob. de no acertar todo (estimada)",f"{1-t['prob_independencia']:.1%}")
+            st.caption("Nombres descriptivos en español: pueden variar según operador. No se verifica que exista la línea ofrecida; tarjetas amarillas no equivalen a puntos de tarjetas. Se excluye prórroga.")
             st.download_button("Descargar boleto CSV",legs.to_csv(index=False).encode("utf-8-sig"),
                 f"boleto_virtual_{day}_{t['n']}.csv","text/csv",key=f"dl_{day}_{t['n']}")
     st.caption("La probabilidad conjunta supone independencia entre encuentros y no es una medición validada. "

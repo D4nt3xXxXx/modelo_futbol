@@ -91,6 +91,20 @@ def historical(row,hist,line,side,market="goles"):
         return int(hit.sum()),len(g)
     return (*count(a),*count(b))
 
+def nombre_seleccion(row,market,line,side):
+    if market in STATS:
+        unidad={"goles":"goles","corners":"córners (tiros de esquina)",
+                "amarillas":"tarjetas amarillas","faltas":"faltas cometidas"}[market]
+        return f"{side} de {line:g} {unidad} en total (90 min)"
+    if market=="1X2":
+        return {"Local":f"Gana {row['local']} (90 min)","Empate":"Empate (90 min)",
+                "Visitante":f"Gana {row['visita']} (90 min)"}[side]
+    if market=="doble_oportunidad":
+        return {"1X":f"{row['local']} o empate (1X)",
+                "X2":f"Empate o {row['visita']} (X2)",
+                "12":"Gana cualquiera de los dos equipos (12, sin empate)"}[side]
+    return f"Ambos equipos marcan: {side} (90 min)"
+
 def all_markets(pred,hist):
     rows=[]
     for _,p in pred.iterrows():
@@ -98,7 +112,7 @@ def all_markets(pred,hist):
             k1,n1,k2,n2=historical(p,hist,line,side,market)
             h1=k1/n1 if n1 else np.nan;h2=k2/n2 if n2 else np.nan
             score=min(v,h1,h2) if min(n1,n2)>=20 else np.nan
-            selection=f"{side} {line:g}" if line is not None else side
+            selection=nombre_seleccion(p,market,line,side)
             rows.append(dict(event_id=str(p.event_id),partido=p.local+" vs "+p.visita,
                 competicion=p.get("competicion",p.liga),fecha_utc=p.fecha_utc,mercado=market,
                 mercado_nombre=LABELS[market],linea=line,lado=side,seleccion=selection,
@@ -127,7 +141,7 @@ def candidates(pred,hist,odds=None):
                      "fuente":str(o.get("fuente","CSV aportado"))})
     return pd.DataFrame(rows)
 
-def tickets(d,cap=40,max_legs=3,threshold=.65,width=250):
+def tickets(d,cap=40,max_legs=3,threshold=.65,width=250,objetivo=False):
     """Búsqueda acotada, una opción por longitud, una selección por encuentro."""
     if d.empty:return []
     d=d[(d.score>=threshold)&(d.cuota>1)&(d.cuota<=cap)].copy()
@@ -140,7 +154,7 @@ def tickets(d,cap=40,max_legs=3,threshold=.65,width=250):
             event=event.sort_values(["cuota","score"],ascending=[True,False])
             choices=[];max_score=-1
             for x in event.to_dict("records"):
-                if x["score"]>max_score:
+                if objetivo or x["score"]>max_score:
                     choices.append(x);max_score=x["score"]
             next_states={n:list(a) for n,a in states.items()}
             for n,group in states.items():
@@ -156,12 +170,26 @@ def tickets(d,cap=40,max_legs=3,threshold=.65,width=250):
             # Conservar mejores scores y los más económicos para no perder opciones por el límite.
             states={}
             for n,a in next_states.items():
-                a=sorted(a,key=lambda t:(-t["score"],t["cuota"]))
-                top=a[:width]
-                low=sorted(a[width:],key=lambda t:(t["cuota"],-t["score"]))[:width//4]
-                states[n]=top+low
+                if objetivo:
+                    # Preservar distintos rangos de cuota: los de mayor cuota no
+                    # son dominados cuando se busca aproximarse al objetivo.
+                    buckets={}
+                    for t in a:
+                        k=min(width-1,int(math.log(t["cuota"])/math.log(cap)*width))
+                        prev=buckets.get(k)
+                        if prev is None or (t["score"],t["cuota"])>(prev["score"],prev["cuota"]):
+                            buckets[k]=t
+                    # Retener también el máximo exacto de cada longitud.
+                    high=max(a,key=lambda t:(t["cuota"],t["score"]))
+                    states[n]=list(buckets.values())+[high]
+                else:
+                    a=sorted(a,key=lambda t:(-t["score"],t["cuota"]))
+                    top=a[:width]
+                    low=sorted(a[width:],key=lambda t:(t["cuota"],-t["score"]))[:width//4]
+                    states[n]=top+low
         for n,a in states.items():
             if n==0 or not a:continue
-            t=max(a,key=lambda x:(x["score"],-x["cuota"]))
-            if n not in best or (t["score"],-t["cuota"])>(best[n]["score"],-best[n]["cuota"]):best[n]=t
+            rank=(lambda x:(x["cuota"],x["score"])) if objetivo else (lambda x:(x["score"],-x["cuota"]))
+            t=max(a,key=rank)
+            if n not in best or rank(t)>rank(best[n]):best[n]=t
     return [best[n] for n in sorted(best)]
