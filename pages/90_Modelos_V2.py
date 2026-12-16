@@ -44,6 +44,83 @@ def load_data(path): return pd.read_csv(path)
 def load_model(path): return joblib.load(path)
 
 
+
+LABELS = {
+    'result H':'Victoria local', 'result D':'Empate', 'result A':'Victoria visitante',
+    'over25 1':'Más de 2,5 goles', 'over25 0':'Menos de 2,5 goles',
+    'btts 1':'Ambos equipos marcan: Sí', 'btts 0':'Ambos equipos marcan: No',
+    'total_goals':'Goles totales estimados', 'total_corners':'Córners totales estimados',
+    'home_corners':'Córners local estimados', 'away_corners':'Córners visitante estimados',
+    'total_fouls':'Faltas totales estimadas', 'total_yellow':'Amarillas estimadas',
+    'total_red':'Rojas estimadas', 'total_shots':'Remates totales estimados',
+    'total_target':'Remates al arco estimados', 'total_yellows':'Amarillas estimadas',
+    'total_reds':'Rojas estimadas', 'total_shots_on_target':'Remates al arco estimados',
+    'total_yellow_cards':'Tarjetas amarillas estimadas', 'total_red_cards':'Tarjetas rojas estimadas',
+    'total_sot':'Remates al arco estimados', 'total_cards':'Tarjetas estimadas'
+}
+PROB_FIELDS = ['result H','result D','result A','over25 1','over25 0','btts 1','btts 0']
+def friendly(key):
+    return LABELS.get(key, key.replace('_',' ').capitalize())
+def show_jornada(table):
+    visible=table.drop(columns=['event_id'],errors='ignore').copy()
+    probs=[k for k in PROB_FIELDS if k in visible]
+    for k in probs: visible[k]=visible[k]*100
+    visible=visible.rename(columns={k:friendly(k)+(' (%)' if k in probs else '') for k in visible.columns if k not in ['Liga','Partido','Fecha Colombia']})
+    tab1,tab2,tab3=st.tabs(['Pronósticos de la jornada','Opciones por mercado','Boleto virtual'])
+    with tab1:
+        st.metric('Partidos analizados',len(table))
+        ids=table['event_id'].astype(str).tolist()
+        names=dict(zip(ids,table['Partido']+' · '+table['Fecha Colombia']))
+        chosen=st.selectbox('Ver detalle del partido',ids,format_func=lambda x:names[x])
+        row=table[table['event_id'].astype(str)==chosen].iloc[0]
+        cols=st.columns(3)
+        for col,key in zip(cols,['result H','result D','result A']):
+            val=row.get(key,np.nan)
+            col.metric(friendly(key),f'{val:.1%}' if pd.notna(val) else 'No disponible')
+        st.markdown('**Goles y demás estadísticas estimadas**')
+        quantities=[{'Estadística':friendly(k),'Cantidad estimada':round(float(row[k]),2)} for k in table.columns if k not in PROB_FIELDS+['Liga','Partido','Fecha Colombia','event_id'] and pd.notna(row[k])]
+        if quantities: st.dataframe(pd.DataFrame(quantities),hide_index=True,use_container_width=True)
+        st.markdown('**Probabilidades del encuentro**')
+        st.dataframe(pd.DataFrame([{'Pronóstico':friendly(k),'Probabilidad (%)':round(float(row[k])*100,2)} for k in probs if pd.notna(row[k])]),hide_index=True,use_container_width=True)
+        with st.expander('Tabla completa de la jornada',expanded=True):
+            st.dataframe(visible.round(2),hide_index=True,use_container_width=True)
+        st.download_button('Descargar pronósticos CSV',visible.round(2).to_csv(index=False).encode('utf-8-sig'),'jornada_v2.csv','text/csv')
+    options=[]
+    for _,r in table.iterrows():
+        for k in probs:
+            p=r[k]
+            if pd.notna(p) and np.isfinite(p) and 0<=p<=1:
+                options.append({'event_id':str(r['event_id']),'Partido':r['Partido'],'Liga':r['Liga'],'Mercado':'Resultado' if k.startswith('result') else 'Goles' if k.startswith('over25') else 'Ambos marcan','Pronóstico':friendly(k),'Probabilidad del modelo (%)':round(float(p)*100,2)})
+    with tab2:
+        st.caption('Probabilidades directas de los clasificadores. Las cantidades de córners, tarjetas, faltas y remates no se convierten en probabilidades sin validar su distribución.')
+        if options:
+            opt=pd.DataFrame(options)
+            market=st.selectbox('Mercado',['Todos']+sorted(opt['Mercado'].unique().tolist()))
+            view=opt if market=='Todos' else opt[opt.Mercado==market]
+            st.dataframe(view.drop(columns='event_id'),hide_index=True,use_container_width=True)
+            st.download_button('Descargar opciones CSV',view.drop(columns='event_id').to_csv(index=False).encode('utf-8-sig'),'opciones_v2.csv','text/csv')
+        else: st.info('No hay probabilidades disponibles.')
+    with tab3:
+        st.caption('Boleto de investigación virtual, sin dinero ni cuotas comerciales. Selección manual de pronósticos para seguimiento; no es una recomendación de apuesta.')
+        if not options:
+            st.info('No hay pronósticos disponibles para registrar.')
+            return
+        opt=pd.DataFrame(options)
+        ids=opt.event_id.unique().tolist()
+        chosen=st.multiselect('Partidos para seguimiento',ids,format_func=lambda x:names[x])
+        selected=[]
+        for eid in chosen:
+            subset=opt[opt.event_id==eid].reset_index(drop=True)
+            idx=st.selectbox(names[eid],list(range(len(subset))),format_func=lambda i:subset.iloc[i]['Pronóstico'],key='virtual_'+eid)
+            selected.append(subset.iloc[idx].to_dict())
+        if selected:
+            ticket=pd.DataFrame(selected).drop(columns='event_id')
+            st.metric('Selecciones virtuales',len(ticket))
+            st.dataframe(ticket,hide_index=True,use_container_width=True)
+            st.download_button('Descargar boleto virtual CSV',ticket.to_csv(index=False).encode('utf-8-sig'),'boleto_virtual_v2.csv','text/csv')
+        else: st.info('Selecciona los partidos que quieras registrar para seguimiento.')
+
+
 def automatic_panel(m):
     import requests, unicodedata
     from datetime import datetime, timezone
@@ -138,12 +215,11 @@ def automatic_panel(m):
                 for msg in skipped: st.write(msg)
         if rows:
             table=pd.DataFrame(rows).sort_values('Fecha Colombia')
-            st.dataframe(table,hide_index=True,use_container_width=True)
-            st.download_button('Descargar jornada CSV',table.to_csv(index=False).encode('utf-8-sig'),'jornada_v2.csv','text/csv')
+            show_jornada(table)
         elif errors: st.error('No se pudo verificar el calendario completo. Intenta actualizar nuevamente.')
         elif skipped: st.info('Hay encuentros, pero no se pudieron relacionar con el histórico.')
         else: st.info('El calendario consultado no contiene encuentros futuros en el periodo.')
-    st.caption('Calendario ESPN sujeto a disponibilidad. Probabilidades de clasificación en escala 0–1; los demás valores son cantidades estimadas. El histórico local no se actualiza con esta consulta.')
+    st.caption('Calendario ESPN sujeto a disponibilidad. Probabilidades expresadas en porcentajes; las cantidades estimadas no son probabilidades. El histórico local no se actualiza con esta consulta.')
 
 def run():
     st.set_page_config(page_title='Laboratorio predictivo V2',layout='wide')
@@ -171,8 +247,8 @@ def run():
             if missing:st.error(f'{path.stem}: variables no disponibles {missing}');continue
             X=pd.DataFrame([f])[cols]
             if hasattr(model,'predict_proba'):
-                for label,p in zip(model.classes_,model.predict_proba(X)[0]):rows.append({'Modelo':path.stem,'Salida':str(label),'Valor':f'{p:.1%}'})
-            else:rows.append({'Modelo':path.stem,'Salida':'Cantidad estimada','Valor':f'{max(0,float(model.predict(X)[0])):.2f}'})
+                for label,p in zip(model.classes_,model.predict_proba(X)[0]):rows.append({'Modelo':friendly(path.stem),'Salida':friendly(path.stem+' '+str(label)),'Valor':f'{p:.1%}'})
+            else:rows.append({'Modelo':friendly(path.stem),'Salida':'Cantidad estimada','Valor':f'{max(0,float(model.predict(X)[0])):.2f}'})
         st.dataframe(pd.DataFrame(rows),hide_index=True,use_container_width=True)
         st.caption('1X2: H=local, D=empate, A=visitante. En over25 y btts, 1=sí, 0=no. Las cantidades no son probabilidades.')
     with st.expander('Métricas históricas V2'):
