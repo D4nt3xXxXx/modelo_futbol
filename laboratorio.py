@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import motor_v3
 from motor_v2 import EXTRAS, NOMBRES, estado_mejorado, clase, ajustar_clasificadores, predecir_clasificadores
 
 LIGAS = ("Premier League", "LaLiga", "Ligue 1")
@@ -324,7 +325,7 @@ def pronosticar(fixtures, fs, modelos, dc, corte, entrenamiento_hasta):
 
 
 def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2, version='v1'):
-    estado, muestras, pred, real, hist = (estado_mejorado(Estado) if version=='v2' else Estado()), [], [], [], []
+    estado, muestras, pred, real, hist = (estado_mejorado(Estado) if version in ('v2','v3') else Estado()), [], [], [], []
     muestras_cls=[]
     week = None
     total = int(d.Date.dt.year.eq(prueba).sum())
@@ -343,14 +344,19 @@ def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2, vers
                     progreso("reentrenando", len(pred), total, str(fecha.date()))
                 modelos=ajustar(muestras,corte,device=device,hilos=hilos)
                 dc=ajustar_dc(pd.concat(hist,ignore_index=True),corte)
-                if version=='v2':
+                if version in ('v2','v3'):
                     clasificadores=ajustar_clasificadores(muestras_cls,corte,device,hilos,dispositivo_real)
+                if version=='v3':
+                    mercados_v3=motor_v3.ajustar(muestras,corte,device,hilos,dispositivo_real,LINEAS)
                 entrenado=max(m[0] for m in muestras)
                 week=w
             # No se pasan resultados al predictor; todos los encuentros del dia se congelan juntos.
             hoy=pronosticar(fixtures,fs,modelos,dc,corte,entrenado)
-            if version=='v2':
+            if version in ('v2','v3'):
                 for row,extra in zip(hoy,predecir_clasificadores(clasificadores,fs,fixtures)):
+                    row.update(extra)
+            if version=='v3':
+                for row,extra in zip(hoy,motor_v3.predecir(mercados_v3,fs,LINEAS)):
                     row.update(extra)
             pred.extend(hoy)
             # Revelar etiquetas solo despues de generar el lote completo.
@@ -358,7 +364,7 @@ def walk(d, inicio=2016, prueba=2019, progreso=None, device='cpu', hilos=2, vers
                 real.append(dict(fecha=r.Date,liga=r.liga,local=r.HomeTeam,visita=r.AwayTeam,
                     real_HDA="H" if r.FTHG>r.FTAG else "A" if r.FTHG<r.FTAG else "D",
                     **{f"real_{e}":getattr(r,p[0])+getattr(r,p[1]) for e,p in EVENTOS.items()}))
-        if version=='v2':
+        if version in ('v2','v3'):
             for r,(h,a) in zip(dia.itertuples(index=False),fs):
                 muestras_cls.append((fecha,h[0],clase(r.FTHG,r.FTAG),r.liga))
         anexar_entrenamiento(muestras,dia,fs)
@@ -390,7 +396,8 @@ def evaluar(pred, real):
     for liga,g in [("Todas",d)]+list(d.groupby("liga")):
         for e,lineas in LINEAS.items():
             yy=g["real_"+e].to_numpy(dtype=float)
-            for v in VARIANTES:
+            for v in (*VARIANTES,'mercados_v3'):
+                if f'{v}_{e}_media' not in g: continue
                 mae=float(np.nanmean(abs(g[f"{v}_{e}_media"].to_numpy()-yy)))
                 for ln in lineas:
                     y=np.where(np.isfinite(yy),(yy>ln).astype(float),np.nan)
@@ -423,7 +430,7 @@ def main():
     p.add_argument("--dispositivo",choices=["auto","cpu","cuda"],default="auto")
     p.add_argument("--hilos",type=int,default=2)
     p.add_argument("--diagnostico-hardware",action="store_true")
-    p.add_argument("--version",choices=["v1","v2"],default="v1")
+    p.add_argument("--version",choices=["v1","v2","v3"],default="v1")
     a=p.parse_args()
     bloquear_red()
     def emitir(tipo, **kw):
@@ -458,7 +465,7 @@ def main():
     cal.to_csv(out/"calibracion.csv",index=False)
     import scipy,xgboost
     manifest=dict(metodo="walk",version_motor=a.version,inicio=a.inicio,fin_entrenamiento=a.prueba-1,prueba=a.prueba,
-        alcance="benchmark causal ampliado V2; no replica 144 variables" if a.version=="v2" else "baseline causal reducido; no equivale a las 144 variables",ligas=list(LIGAS),
+        alcance="benchmark V3: clasificación 1X2 V2 y calibración de conteos; no replica 144 variables" if a.version=="v3" else "benchmark causal ampliado V2; no replica 144 variables" if a.version=="v2" else "baseline causal reducido; no equivale a las 144 variables",ligas=list(LIGAS),
         cobertura=cob,sha256_datos=hash_file(a.datos),sha256_predicciones=ph,
         n_predicciones=len(pred),bloqueo_red="auditoria Python, no aislamiento SO",
         hardware=dict(solicitado=a.dispositivo, dispositivo=device, detalle=detalle, hilos=a.hilos, inferencia="cpu"),

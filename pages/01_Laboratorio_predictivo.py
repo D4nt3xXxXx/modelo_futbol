@@ -19,9 +19,9 @@ EVENTOS = {"1X2":"Resultado 1X2", "goles":"Goles", "corners":"Córners",
 LINEAS = {"goles":[1.5,2.5,3.5],"corners":[8.5,9.5,10.5,11.5],
           "amarillas":[3.5,4.5,5.5],"faltas":[20.5,22.5,24.5,26.5]}
 PRINCIPAL = {"goles":2.5,"corners":9.5,"amarillas":4.5,"faltas":22.5}
-MODELOS = {"simple":"Promedio histórico","xgb":"XGBoost","dc":"Dixon-Coles","mezcla":"Híbrido 50/50","logistica":"Regresión logística","directo":"XGBoost 1X2","catboost":"CatBoost 1X2","lightgbm":"LightGBM 1X2","ensemble_v2":"Ensemble calibrado V2"}
+MODELOS = {"simple":"Promedio histórico","xgb":"XGBoost","dc":"Dixon-Coles","mezcla":"Híbrido 50/50","logistica":"Regresión logística","directo":"XGBoost 1X2","catboost":"CatBoost 1X2","lightgbm":"LightGBM 1X2","ensemble_v2":"Ensemble calibrado V2","mercados_v3":"Mercados calibrados V3"}
 RESULTADO = {"H":"Local","D":"Empate","A":"Visitante"}
-COLORES = ["#8da2b5","#4da3ff","#b49aff","#20c997","#f9c74f","#fb7185","#a3e635","#f97316","#38bdf8"]
+COLORES = ["#8da2b5","#4da3ff","#b49aff","#20c997","#f9c74f","#fb7185","#a3e635","#f97316","#38bdf8","#facc15"]
 
 st.set_page_config(page_title="Laboratorio predictivo",page_icon="🧪",layout="wide")
 st.markdown("""<style>
@@ -157,8 +157,8 @@ if vista.startswith('⚙️'):
     st.markdown("**Protocolo:** predicción diaria → revelar resultados → actualizar historial → reentrenar semanalmente.")
     st.caption("Bloqueo de red del proceso Python obligatorio; para aislamiento de sistema operativo, desconecta la red. "
                "El calendario retrospectivo se considera disponible; no se utilizan alineaciones ni cuotas.")
-    version=st.radio("Motor de validación",["v2","v1"],format_func=lambda v:{"v2":"V2 · clasificación 1X2 y ensemble calibrado","v1":"V1 · referencia original"}[v],horizontal=True)
-    if version=="v2": st.caption("Instala requirements-v2.txt. La calibración y los pesos usan únicamente datos anteriores a cada corte semanal.")
+    version=st.radio("Motor de validación",["v3","v2","v1"],format_func=lambda v:{"v3":"V3 · calibración de goles, córners, tarjetas y faltas","v2":"V2 · clasificación 1X2 y ensemble calibrado","v1":"V1 · referencia original"}[v],horizontal=True)
+    if version in ("v2","v3"): st.caption("Instala requirements-v2.txt. La calibración y los pesos usan únicamente datos anteriores a cada corte semanal.")
     st.subheader("Aceleración de entrenamiento")
     aa,bb=st.columns(2)
     modo=aa.selectbox("Dispositivo",["auto","cpu","cuda"],format_func=lambda v:{"auto":"Automático (CUDA o CPU)","cpu":"CPU","cuda":"NVIDIA CUDA (obligatoria)"}[v])
@@ -245,7 +245,7 @@ if vista.startswith('📊'):
         subset["Modelo"]=subset.modelo.map(MODELOS)
         dd=d if liga=="Todas" else d[d.liga==liga]
         best=subset.sort_values("log_loss").iloc[0]
-        elegido="ensemble_v2" if "ensemble_v2" in subset.modelo.values else "mezcla"
+        elegido="mercados_v3" if "mercados_v3" in subset.modelo.values else "ensemble_v2" if "ensemble_v2" in subset.modelo.values else "mezcla"
         hybrid=subset[subset.modelo==elegido].iloc[0]
         a,b,c,e=st.columns(4)
         a.metric("Partidos evaluados",f"{int(hybrid.n):,}")

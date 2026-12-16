@@ -162,7 +162,8 @@ def correr(cuadernos, entorno=None, titulo=''):
 with st.sidebar:
     st.page_link('pages/01_Laboratorio_predictivo.py', label='Laboratorio predictivo', icon='🧪')
     st.page_link('pages/02_Cuotas_y_boletos.py', label='Cuotas y boletos de prueba', icon='🎟️')
-    st.page_link('pages/03_Prueba_diaria.py', label='Prueba diaria virtual', icon='🧪')
+    st.page_link('pages/04_Centro_prepartido.py', label='Centro prepartido', icon='📋')
+    st.page_link('pages/03_Prueba_diaria.py', label='Probabilidades y simulación', icon='📊')
 
     st.header('⚽ Modelo de fútbol')
     st.caption('Premier League · LaLiga · Ligue 1 · copas y supercopas')
@@ -192,11 +193,16 @@ with st.sidebar:
     if st.button('↻ Recargar datos', width='stretch'): st.cache_data.clear(); st.rerun()
 
 h = historial()
-tab_prox, tab_arch, tab_reg, tab_seg, tab_mod = st.tabs(['📅 Próximos partidos', '🗂️ Predicciones y resultados', '💰 Registro de apuestas',
-                                                         '📈 Seguimiento', '🔬 El modelo'])
+st.title("Centro de análisis de fútbol")
+st.caption("1. Actualiza los datos · 2. Analiza partidos · 3. Comprueba los resultados")
+a,b,c=st.columns(3)
+a.page_link("pages/04_Centro_prepartido.py",label="1 · Contexto prepartido",icon="📋")
+b.page_link("pages/03_Prueba_diaria.py",label="2 · Probabilidades y simulación",icon="📊")
+c.page_link("pages/01_Laboratorio_predictivo.py",label="3 · Validación V1 / V2 / V3",icon="🧪")
+seccion=st.radio("Vista",["Próximos partidos","Predicciones y resultados","Seguimiento","El modelo","Registro histórico"],horizontal=True,label_visibility="collapsed")
 
 # ---------------------------------------------------------------- 1. proximos partidos
-with tab_prox:
+if seccion=="Próximos partidos":
     if h is None:
         st.info('Todavía no hay predicciones. Dale **Actualizar y predecir** en la barra de la izquierda.')
     else:
@@ -295,7 +301,7 @@ with tab_prox:
                             st.error('El Excel del registro está abierto. Ciérralo y vuelve a intentar.')
 
 # ---------------------------------------------------------------- 2. predicciones y resultados
-with tab_arch:
+if seccion=="Predicciones y resultados":
     a = archivo()
     if a is None or a.empty:
         st.info('Aún no hay predicciones guardadas. Dale a "Actualizar y predecir" en el panel de la izquierda.')
@@ -380,7 +386,7 @@ with tab_arch:
                         st.cache_data.clear(); st.success('Resultado guardado.'); st.rerun()
 
 # ---------------------------------------------------------------- 2. registro de apuestas
-with tab_reg:
+if seccion=="Registro histórico":
     if not os.path.exists(REGISTRO):
         st.info('Todavía no hay registro. Se crea al correr **Actualizar y predecir**.')
     else:
@@ -428,7 +434,7 @@ with tab_reg:
                             width='stretch')
 
 # ---------------------------------------------------------------- 3. seguimiento
-with tab_seg:
+if seccion=="Seguimiento":
     # ---- evolucion del porcentaje de acierto, ejecucion por ejecucion
     st.subheader('Porcentaje de acierto por ejecución')
     hm = leer_csv(os.path.join(PRED, 'historial_metricas.csv'))
@@ -529,7 +535,7 @@ with tab_seg:
                          hide_index=True, width='stretch', height=300)
 
 # ---------------------------------------------------------------- 4. el modelo
-with tab_mod:
+if seccion=="El modelo":
     bt = leer_csv(os.path.join(DATOS, 'backtest_eventos.csv'))
     if bt is None:
         st.info('No hay backtest todavía (cuaderno 6).')
