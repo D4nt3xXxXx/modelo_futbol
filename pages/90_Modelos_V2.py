@@ -55,20 +55,40 @@ def automatic_panel(m):
     def norm(s):
         return ''.join(c for c in unicodedata.normalize('NFKD',str(s)).lower() if c.isascii() and c.isalnum())
     aliases = {'manchesterunited':'manutd','manchestercity':'mancity','tottenhamhotspur':'tottenham','newcastleunited':'newcastle','westhamunited':'westham','wolverhamptonwanderers':'wolves','brightonandhovealbion':'brighton','nottinghamforest':'nottmforest','parissaintgermain':'psg','atleticomadrid':'atletico','athleticclub':'athbilbao','deportivolacoruna':'lacoruna','realbetis':'betis','celta vigo':'celta','olympiquemarseille':'marseille','olympiquelyonnais':'lyon'}
-    @st.cache_data(ttl=900, show_spinner=False)
+    @st.cache_data(ttl=300, show_spinner=False)
     def calendar(start,end):
-        rows=[]; errors=[]
-        for league,code in leagues.items():
+        from concurrent.futures import ThreadPoolExecutor
+        # Include one extra UTC date because the interface uses Colombia time.
+        dates=[start+timedelta(days=i) for i in range((end-start).days+2)]
+        def fetch(task):
+            league,code,day=task
+            url='https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/scoreboard'
             try:
-                response=requests.get('https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/scoreboard',params={'dates':start.strftime('%Y%m%d')+'-'+end.strftime('%Y%m%d'),'limit':300},timeout=20)
+                response=requests.get(url,params={'dates':day.strftime('%Y%m%d')},headers={'User-Agent':'Mozilla/5.0','Accept':'application/json'},timeout=15)
                 response.raise_for_status()
-                for e in response.json().get('events',[]):
-                    comp=e['competitions'][0]
-                    if comp.get('status',{}).get('type',{}).get('state')!='pre': continue
-                    teams={x['homeAway']:x['team'] for x in comp['competitors']}
-                    rows.append((league,str(e['id']),e['date'],teams['home'],teams['away']))
-            except Exception as exc: errors.append(f'{league}: {exc}')
-        return rows,errors
+                payload=response.json()
+                if not isinstance(payload.get('events'),list):
+                    raise ValueError('Respuesta sin calendario verificable')
+                result=[]
+                for e in payload['events']:
+                    comps=e.get('competitions',[])
+                    if not comps: continue
+                    comp=comps[0]
+                    status=comp.get('status',e.get('status',{})).get('type',{})
+                    if status.get('state')!='pre' or status.get('name') in ('STATUS_POSTPONED','STATUS_CANCELED','STATUS_CANCELLED'): continue
+                    teams={x['homeAway']:x['team'] for x in comp.get('competitors',[])}
+                    if 'home' in teams and 'away' in teams:
+                        result.append((league,str(e['id']),e['date'],teams['home'],teams['away']))
+                return result,None
+            except Exception as exc:
+                return [],f'{league} / {day}: {exc}'
+        tasks=[(league,code,day) for league,code in leagues.items() for day in dates]
+        rows={}; errors=[]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for result,error in pool.map(fetch,tasks):
+                if error: errors.append(error)
+                for row in result: rows[(row[0],row[1])]=row
+        return list(rows.values()),errors
     st.subheader('Jornada automática')
     period=st.radio('Periodo',['Hoy','Mañana','Próximos 7 días'],horizontal=True,index=2)
     start=today+timedelta(days=1) if period=='Mañana' else today
@@ -77,7 +97,10 @@ def automatic_panel(m):
     if st.button('Actualizar calendario'): calendar.clear()
     with st.spinner('Consultando calendario y calculando modelos...'):
         fixtures,errors=calendar(start,end)
-        for err in errors: st.warning(err)
+        if errors:
+            st.warning(f'Calendario incompleto: {len(errors)} consultas fallidas. No se puede confirmar ausencia de partidos en esas fechas.')
+            with st.expander('Detalles de conexión'):
+                for err in errors: st.write(err)
         rows=[]; skipped=[]
         for league,eid,kickoff,ht,at in fixtures:
             dt=pd.Timestamp(kickoff)
@@ -117,7 +140,9 @@ def automatic_panel(m):
             table=pd.DataFrame(rows).sort_values('Fecha Colombia')
             st.dataframe(table,hide_index=True,use_container_width=True)
             st.download_button('Descargar jornada CSV',table.to_csv(index=False).encode('utf-8-sig'),'jornada_v2.csv','text/csv')
-        else: st.info('No hay encuentros futuros resueltos en el periodo. Revisa los avisos.')
+        elif errors: st.error('No se pudo verificar el calendario completo. Intenta actualizar nuevamente.')
+        elif skipped: st.info('Hay encuentros, pero no se pudieron relacionar con el histórico.')
+        else: st.info('El calendario consultado no contiene encuentros futuros en el periodo.')
     st.caption('Calendario ESPN sujeto a disponibilidad. Probabilidades de clasificación en escala 0–1; los demás valores son cantidades estimadas. El histórico local no se actualiza con esta consulta.')
 
 def run():
