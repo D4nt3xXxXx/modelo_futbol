@@ -112,6 +112,13 @@ def ajustar_clasificadores(muestras,corte,device,hilos,verificar):
     ligas=np.array([m[3] for m in muestras])
     a,b=corte-pd.Timedelta(days=180),corte-pd.Timedelta(days=90)
     train=fechas<a;cal=(fechas>=a)&(fechas<b);val=fechas>=b
+    if min(cal.sum(),val.sum())<60:
+        # Tras una pausa larga (verano, parones) las ventanas de 90 dias quedan casi vacias y la corrida
+        # se caia en agosto. Se usan entonces los ultimos partidos por cantidad, sin romper el orden temporal:
+        # validacion = el 10% mas reciente (min. 60), calibracion = el 10% anterior, entrenamiento = el resto.
+        orden=np.argsort(fechas.values,kind="stable");pos=np.empty(len(orden),int);pos[orden]=np.arange(len(orden))
+        k=max(60,int(len(orden)*.1))
+        val=pos>=len(orden)-k;cal=(pos>=len(orden)-2*k)&~val;train=pos<len(orden)-2*k
     if min(train.sum(),cal.sum(),val.sum())<60 or len(np.unique(y[train]))!=3:
         raise ValueError("Histórico insuficiente para calibración cronológica V2")
     modelos={

@@ -31,5 +31,18 @@ class V2Tests(unittest.TestCase):
         d=fila(f,None)
         self.assertIsNone(d["HC"])
         self.assertEqual(d["FTHG"],0)
+    def test_calibracion_despues_del_verano(self):
+        # Temporada que termina el 26 de mayo y corte el 15 de agosto: las ventanas de 90 dias quedan vacias.
+        # Antes se caia con "Historico insuficiente"; ahora usa los ultimos partidos por cantidad.
+        try:
+            import catboost, lightgbm  # noqa: F401
+        except ImportError:
+            self.skipTest("requiere requirements-v2.txt")
+        from motor_v2 import ajustar_clasificadores
+        rng=np.random.default_rng(0)
+        fechas=list(pd.date_range("2022-08-10","2023-05-26",freq="12h"))+list(pd.date_range("2023-08-11","2024-05-26",freq="12h"))
+        muestras=[(f,{"a":rng.normal(),"b":rng.normal()},int(rng.integers(0,3)),"LaLiga") for f in fechas]
+        r=ajustar_clasificadores(muestras,pd.Timestamp("2024-08-15"),"cpu",1,lambda m:"cpu")
+        self.assertIsNotNone(r)
 
 if __name__=="__main__": unittest.main()
