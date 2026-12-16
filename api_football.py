@@ -139,6 +139,7 @@ def main():
     key=os.environ.get("API_FOOTBALL_KEY") or getpass.getpass("API-Football key (no se muestra): ")
     if not key.strip(): raise SystemExit("Falta API key")
     c=Cliente(key.strip(),a.max_requests,a.por_minuto)
+    incompleto=False
     try:
         # Primero todos los calendarios; después detalles. Reanudar por fixture ID.
         ids=[]
@@ -164,10 +165,12 @@ def main():
                 atomic_json(ROOT/"fixtures"/f"{f['fixture']['id']}.json",f)
             print(f"Detalle {min(pos+len(lote),len(faltan))}/{len(faltan)} · peticiones {c.n}",flush=True)
     except (Limite,RuntimeError) as exc:
+        incompleto=True
         print("IMPORTACIÓN PAUSADA:",exc)
     finally:
         construir(ROOT,a.desde,a.hasta)
         print("Peticiones realizadas:",c.n)
+    if incompleto: raise SystemExit(2)
 
 
 if __name__=="__main__":

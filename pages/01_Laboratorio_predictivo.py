@@ -136,7 +136,14 @@ if vista.startswith('⚙️'):
         ini=int(a.number_input("Entrenar desde",min_value=1900,max_value=2098,value=2021))
         fin=int(b.number_input("Año de prueba",min_value=1901,max_value=2099,value=2024))
         default=ROOT/"datos"/"partidos_cuotas.csv"
-    ruta=st.text_input("CSV histórico local",value=str(default),key="ruta_"+opcion)
+    importados=sorted((ROOT/"datos"/"api_football").glob("partidos_*.csv"))
+    fuentes=[default]+[x for x in importados if x!=default]
+    fuente=st.selectbox("Fuente local",[str(x) for x in fuentes]+["Otra ruta"],format_func=lambda x: Path(x).name if x!="Otra ruta" else x)
+    ruta=st.text_input("CSV histórico local",value=fuente if fuente!="Otra ruta" else str(default),key="ruta_"+opcion+"_"+fuente)
+    with st.expander("Ampliar dataset con API-Football"):
+        st.caption("La importación es un proceso online separado. El backtest permanece offline. No se guardan claves en el repositorio.")
+        st.code(r".\.venv\Scripts\python.exe api_football.py --desde 2020 --hasta 2025 --max-requests 90 --por-minuto 9",language="powershell")
+        st.caption("El script solicita la API key sin mostrarla. Ajusta temporadas a tu plan; repite el comando para reanudar. Luego selecciona el CSV importado aquí.")
     path=Path(ruta).expanduser()
     if not path.is_absolute(): path=ROOT/path
     a,b,c=st.columns(3)
@@ -243,6 +250,29 @@ if vista.startswith('📊'):
         c.metric("Log Loss "+MODELOS[elegido],f"{hybrid.log_loss:.4f}")
         e.metric("Menor Log Loss",MODELOS[best.modelo],f"{best.log_loss:.4f}",delta_color="off")
         st.caption("El menor Log Loss indica mejor calidad probabilística en esta muestra. No es una garantía de rendimiento futuro.")
+        if evento=="1X2" and "recall_empate" in subset:
+            st.dataframe(subset[["Modelo","recall_empate","n_empates","pred_empates"]].rename(
+                columns={"recall_empate":"Empates detectados","n_empates":"Empates reales","pred_empates":"Empates predichos"}),
+                hide_index=True,use_container_width=True,column_config={"Empates detectados":st.column_config.NumberColumn(format="percent")})
+        anteriores=[]
+        for otro in choices:
+            if otro==dest: continue
+            try:
+                mm=json.loads((otro/"manifiesto.json").read_text(encoding="utf-8"))
+                if all(mm.get(k)==manifest.get(k) for k in ("inicio","prueba","sha256_datos")):
+                    anteriores.append((otro,mm))
+            except (OSError,ValueError): continue
+        if anteriores:
+            with st.expander("Comparación con otras corridas del mismo dataset y período"):
+                comp=[]
+                for otro,mm in [(dest,manifest)]+anteriores:
+                    z=pd.read_csv(otro/"metricas.csv")
+                    z=z[(z.liga==liga)&(z.evento==evento)]
+                    if linea is not None: z=z[pd.to_numeric(z.linea,errors="coerce").eq(linea)]
+                    z=z.copy();z["Versión"]=mm.get("version_motor","v1");z["Corrida"]=otro.name
+                    comp.append(z[["Versión","Corrida","modelo","n","accuracy","log_loss","brier"]])
+                st.dataframe(pd.concat(comp,ignore_index=True),hide_index=True,use_container_width=True)
+                st.caption("Comparación diagnóstica; no selecciones un modelo en este año y después lo declares prueba independiente.")
         a,b=st.columns(2)
         a.altair_chart(alt.Chart(subset).mark_bar(cornerRadiusEnd=5).encode(
             x=alt.X("accuracy:Q",title="Acierto",axis=alt.Axis(format="%"),scale=alt.Scale(domain=[0,1])),
