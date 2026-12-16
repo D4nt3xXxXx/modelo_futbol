@@ -156,6 +156,35 @@ if vista == "Por mercado y línea":
     st.caption("Acierto: el lado con probabilidad ≥ 50% coincidió con lo que pasó. Brier y log loss: menor es mejor. "
                "Frecuencia histórica: la proporción de partidos anteriores de la liga que pasaron la línea. "
                "Estado: validado (mejora ≥ 1% sobre la frecuencia), marginal (mejora < 1%), o no supera la frecuencia.")
+    # Resultado (1X2): tres resultados, se mide aparte (acierto = resultado más probable)
+    r_bt = V.largo_1x2_backtest(bt[bt['liga'] == liga] if liga != "Todas" else bt)
+    if len(r_bt):
+        st.subheader("Resultado (1X2)")
+        filas_1x2 = [V.metricas_1x2(r_bt, por=('liga',) if liga == "Todas" else ())]
+        mk = V.largo_1x2_backtest(bt[bt['liga'] == liga] if liga != "Todas" else bt, 'mercado')
+        t1 = filas_1x2[0]
+        if liga != "Todas":
+            t1.insert(0, 'liga', liga)
+        t1.insert(0, 'Modelo', 'Producción')
+        if len(mk):
+            comun = mk[['fecha', 'local', 'visita']].merge(r_bt[['fecha', 'local', 'visita']])
+            tm = V.metricas_1x2(mk.merge(comun), por=('liga',) if liga == "Todas" else ())
+            tp_ = V.metricas_1x2(r_bt.merge(comun), por=('liga',) if liga == "Todas" else ())
+            if liga != "Todas":
+                tm.insert(0, 'liga', liga); tp_.insert(0, 'liga', liga)
+            tm.insert(0, 'Modelo', 'Casas de apuestas (cierre)'); tp_.insert(0, 'Modelo', 'Producción')
+            t1 = pd.concat([tp_, tm], ignore_index=True).sort_values(['liga', 'Modelo'], ascending=[True, False])
+        t1 = en_porcentaje(t1, ['acierto', 'local_real', 'empate_real', 'visita_real', 'mejora_vs_frecuencia'])
+        st.dataframe(t1[['Modelo', 'liga', 'partidos', 'acierto', 'brier', 'log_loss', 'mejora_vs_frecuencia', 'ece']],
+                     hide_index=True, width='stretch', column_config={
+                         'liga': 'Liga', 'partidos': st.column_config.NumberColumn("Partidos", format="%d"),
+                         'acierto': st.column_config.NumberColumn("Acierto", format="%.1f%%"),
+                         'brier': st.column_config.NumberColumn("Brier", format="%.3f"),
+                         'log_loss': st.column_config.NumberColumn("Log loss", format="%.4f"),
+                         'mejora_vs_frecuencia': st.column_config.NumberColumn("vs frecuencia", format="%+.1f%%"),
+                         'ece': st.column_config.NumberColumn("ECE", format="%.3f")})
+        st.caption("Acierto: el resultado más probable fue el que pasó. Las casas de apuestas al cierre son la referencia más exigente: "
+                   "con su margen quitado, son el mejor pronóstico público disponible.")
     if len(mae):
         with st.expander("Error en las cantidades esperadas (goles, córners, tarjetas, faltas, remates)"):
             m = mae.copy()
@@ -283,5 +312,26 @@ else:
                      'ece': st.column_config.NumberColumn("Calibración (ECE)", format="%.3f")})
     resumen = t.groupby('modelo')['log_loss'].mean().sort_values()
     st.success(f"Menor log loss promedio en lo común: **{resumen.index[0]}** ({resumen.iloc[0]:.4f}).")
+    # Resultado (1X2): producción frente al ensamble V2 y las mezclas del laboratorio
+    largos_1x2 = {}
+    for k in elegidos:
+        op = opciones[k]
+        if op[0] == 'bt':
+            largos_1x2[k] = V.largo_1x2_backtest(pd.read_csv(op[1]))
+        else:
+            for var in ('ensemble_v2', 'mezcla'):
+                largos_1x2[f"{k.rsplit(' · ', 1)[0]} · 1X2 {var}"] = V.largo_1x2_laboratorio(op[1], var)
+    largos_1x2 = {k: v for k, v in largos_1x2.items() if len(v)}
+    if len(largos_1x2) >= 2:
+        t1, n1 = V.comparar_1x2(largos_1x2)
+        if n1:
+            st.subheader("Resultado (1X2)")
+            t1 = en_porcentaje(t1, ['acierto'])
+            st.dataframe(t1[['modelo', 'partidos', 'acierto', 'brier', 'log_loss', 'ece']], hide_index=True, width='stretch',
+                         column_config={'modelo': 'Modelo', 'partidos': st.column_config.NumberColumn("Partidos", format="%d"),
+                                        'acierto': st.column_config.NumberColumn("Acierto", format="%.1f%%"),
+                                        'brier': st.column_config.NumberColumn("Brier", format="%.3f"),
+                                        'log_loss': st.column_config.NumberColumn("Log loss", format="%.4f"),
+                                        'ece': st.column_config.NumberColumn("ECE", format="%.3f")})
     st.caption("Ojo: producción predice cada temporada con modelos entrenados hasta la anterior; el laboratorio reentrena cada semana. "
                "Comparar en los mismos partidos es justo en datos, pero no en frecuencia de reentrenamiento.")

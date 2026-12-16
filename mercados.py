@@ -39,9 +39,13 @@ FOOTBALL_DATA = {'goles': ('FTHG', 'FTAG'), 'corners': ('HC', 'AC'), 'amarillas'
                  'faltas': ('HF', 'AF'), 'tiros': ('HS', 'AS'), 'a_puerta': ('HST', 'AST')}
 
 
+# Mercados que salen de la matriz de marcadores (no son un conteo propio del modelo)
+NOMBRES_EXTRA = {'ambos_marcan': 'Ambos marcan', '1x2': 'Resultado (1X2)'}
+
+
 def nombre(y, lado=None):
     """Nombre en español: 'Córners', 'Córners del local'..."""
-    base = MERCADOS.get(y, {}).get('nombre', y)
+    base = MERCADOS.get(y, {}).get('nombre') or NOMBRES_EXTRA.get(y, y)
     return f'{base} {LADOS[lado]}' if lado else base
 
 

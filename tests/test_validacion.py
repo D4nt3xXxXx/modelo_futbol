@@ -108,5 +108,45 @@ class ComparacionTests(unittest.TestCase):
         self.assertLess(t.set_index('modelo').loc['a', 'log_loss'], t.set_index('modelo').loc['b', 'log_loss'])
 
 
+def largo_1x2(n=900, ruido=0.0, semilla=0, modelo='final'):
+    rng = np.random.default_rng(semilla)
+    P = np.tile([.46, .27, .27], (n, 1))
+    real = np.random.default_rng(5).choice(['H', 'D', 'A'], size=n, p=[.46, .27, .27])
+    P = np.clip(P + rng.normal(0, ruido, P.shape), .02, None)
+    P = P / P.sum(1, keepdims=True)
+    return pd.DataFrame({'fecha': pd.date_range('2024-01-01', periods=n, freq='D'), 'liga': 'X',
+                         'local': [f'L{i}' for i in range(n)], 'visita': [f'V{i}' for i in range(n)],
+                         'pH': P[:, 0], 'pD': P[:, 1], 'pA': P[:, 2], 'real': real, 'modelo': modelo})
+
+
+class Resultado1X2Tests(unittest.TestCase):
+    def test_metricas_a_mano(self):
+        d = pd.DataFrame({'fecha': pd.to_datetime(['2024-01-01', '2024-01-02']), 'liga': 'X', 'local': ['a', 'b'], 'visita': ['c', 'd'],
+                          'pH': [.5, .2], 'pD': [.3, .3], 'pA': [.2, .5], 'real': ['H', 'H']})
+        m = V.metricas_1x2(d).iloc[0]
+        self.assertEqual(m['acierto'], .5)
+        self.assertAlmostEqual(m['log_loss'], -(np.log(.5) + np.log(.2)) / 2)
+        self.assertAlmostEqual(m['brier'], ((.5 ** 2 + .3 ** 2 + .2 ** 2) + (.8 ** 2 + .3 ** 2 + .5 ** 2)) / 2)
+
+    def test_ruido_empeora_y_comparacion_en_comunes(self):
+        t, n = V.comparar_1x2({'bueno': largo_1x2(), 'ruido': largo_1x2(ruido=.15, modelo='ruido').iloc[100:]})
+        self.assertEqual(n, 800)
+        ll = t.set_index('modelo')['log_loss']
+        self.assertLess(ll['bueno'], ll['ruido'])
+
+    def test_desde_backtest_y_laboratorio(self):
+        bt = pd.DataFrame({'Date': ['2024-01-01'], 'liga': ['X'], 'local': ['a'], 'visita': ['b'], 'final_p_1x2_local': [.5],
+                           'final_p_1x2_empate': [.3], 'final_p_1x2_visita': [.2], 'real_resultado': ['D']})
+        self.assertEqual(V.largo_1x2_backtest(bt)['real'].tolist(), ['D'])
+        self.assertTrue(V.largo_1x2_backtest(bt.drop(columns='real_resultado')).empty)
+        with tempfile.TemporaryDirectory() as tmp:
+            pd.DataFrame({'fecha': ['2024-01-01'], 'liga': 'X', 'local': 'a', 'visita': 'b', 'ensemble_v2_H': [.4],
+                          'ensemble_v2_D': [.3], 'ensemble_v2_A': [.3]}).to_csv(os.path.join(tmp, 'predicciones_congeladas.csv'), index=False)
+            pd.DataFrame({'fecha': ['2024-01-01'], 'liga': 'X', 'local': 'a', 'visita': 'b', 'real_HDA': ['A']}).to_csv(
+                os.path.join(tmp, 'resultados_reales.csv'), index=False)
+            d = V.largo_1x2_laboratorio(tmp, 'ensemble_v2')
+            self.assertEqual(d[['pH', 'real']].values.tolist(), [[.4, 'A']])
+
+
 if __name__ == '__main__':
     unittest.main()

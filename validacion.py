@@ -275,3 +275,85 @@ def versiones_guardadas(proy):
             if os.path.exists(ruta):
                 out[v] = ruta
     return out
+
+
+# ---------------------------------------------------------------- resultado (1X2)
+RESULTADOS = (('H', 'local'), ('D', 'empate'), ('A', 'visita'))
+
+
+def largo_1x2_backtest(bt, modelo='final'):
+    """Probabilidades 1X2 del backtest ({modelo}_p_1x2_local/empate/visita) y el resultado real (H/D/A)."""
+    cols = [f'{modelo}_p_1x2_{n}' for _, n in RESULTADOS]
+    if not set(cols + ['real_resultado']).issubset(bt.columns):
+        return pd.DataFrame()
+    d = pd.DataFrame({'fecha': pd.to_datetime(bt['Date']).dt.normalize(), 'liga': bt['liga'], 'local': bt['local'],
+                      'visita': bt['visita'], 'temporada': bt['temporada'] if 'temporada' in bt else np.nan,
+                      'pH': bt[cols[0]], 'pD': bt[cols[1]], 'pA': bt[cols[2]], 'real': bt['real_resultado']})
+    d['modelo'] = modelo
+    return d.dropna(subset=['pH', 'pD', 'pA', 'real'])
+
+
+def largo_1x2_laboratorio(carpeta, variante):
+    """1X2 del laboratorio: variante 'ensemble_v2' (V2), 'mezcla', 'dc', 'xgb' o 'simple'."""
+    pred = pd.read_csv(os.path.join(carpeta, 'predicciones_congeladas.csv'))
+    real = pd.read_csv(os.path.join(carpeta, 'resultados_reales.csv'))
+    cols = [f'{variante}_{k}' for k, _ in RESULTADOS]
+    if not set(cols).issubset(pred.columns) or 'real_HDA' not in real:
+        return pd.DataFrame()
+    d = pred.merge(real, on=['fecha', 'liga', 'local', 'visita'])
+    out = pd.DataFrame({'fecha': pd.to_datetime(d['fecha']).dt.normalize(), 'liga': d['liga'], 'local': d['local'],
+                        'visita': d['visita'], 'pH': d[cols[0]], 'pD': d[cols[1]], 'pA': d[cols[2]], 'real': d['real_HDA']})
+    out['modelo'] = variante
+    return out.dropna(subset=['pH', 'pD', 'pA', 'real'])
+
+
+def metricas_1x2(d, por=()):
+    """Acierto (resultado más probable), log loss, Brier (3 resultados), calibración y mejora vs frecuencia."""
+    if d is None or not len(d):
+        return pd.DataFrame()
+    d = d.sort_values('fecha', kind='stable').copy()
+    P = d[['pH', 'pD', 'pA']].to_numpy(float)
+    P = P / P.sum(1, keepdims=True)
+    Y = np.stack([(d['real'] == k).to_numpy() for k, _ in RESULTADOS], 1).astype(float)
+    d['ll'] = -np.log(np.clip((P * Y).sum(1), 1e-12, None))
+    d['brier'] = ((P - Y) ** 2).sum(1)
+    d['acierto'] = (P.argmax(1) == Y.argmax(1)).astype(float)
+    # frecuencia histórica de H/D/A en la liga con los partidos anteriores (sin mirar el futuro)
+    F = np.stack([pd.Series(Y[:, j], index=d.index).groupby(d['liga']).transform(lambda s: s.expanding().mean().shift(1))
+                  .to_numpy() for j in range(3)], 1)
+    F = np.where(np.isnan(F), [[.45, .27, .28]], F)
+    F = F / F.sum(1, keepdims=True)
+    d['ll_frecuencia'] = -np.log(np.clip((F * Y).sum(1), 1e-12, None))
+    for j, (k, _) in enumerate(RESULTADOS):
+        d[f'p{k}_n'], d[f'y{k}'] = P[:, j], Y[:, j]
+    por = list(por)
+    filas = []
+    for k, g in (d.groupby(por, sort=True) if por else [((), d)]):
+        k = k if isinstance(k, tuple) else (k,)
+        f = dict(zip(por, k))
+        ll, llf = g['ll'].mean(), g['ll_frecuencia'].mean()
+        f.update({'partidos': len(g), 'local_real': g['yH'].mean(), 'empate_real': g['yD'].mean(), 'visita_real': g['yA'].mean(),
+                  'acierto': g['acierto'].mean(), 'brier': g['brier'].mean(), 'log_loss': ll, 'log_loss_frecuencia': llf,
+                  'mejora_vs_frecuencia': (llf - ll) / llf if llf else np.nan,
+                  'ece': float(np.mean([ece(g[f'p{r}_n'], g[f'y{r}']) for r, _ in RESULTADOS]))})
+        filas.append(f)
+    return pd.DataFrame(filas)
+
+
+def comparar_1x2(largos, por=()):
+    """Compara modelos de 1X2 en los MISMOS partidos. largos: {nombre: largo_1x2_*}."""
+    clave = ['fecha', 'local', 'visita']
+    comunes = None
+    for d in largos.values():
+        if d is None or not len(d):
+            return pd.DataFrame(), 0
+        k = d[clave].drop_duplicates()
+        comunes = k if comunes is None else comunes.merge(k, on=clave)
+    if comunes is None or not len(comunes):
+        return pd.DataFrame(), 0
+    tablas = []
+    for nombre, d in largos.items():
+        t = metricas_1x2(d.merge(comunes, on=clave).drop_duplicates(clave), por=por)
+        t.insert(0, 'modelo', nombre)
+        tablas.append(t)
+    return pd.concat(tablas, ignore_index=True), len(comunes)
