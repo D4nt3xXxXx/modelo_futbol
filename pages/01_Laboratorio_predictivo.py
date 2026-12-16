@@ -136,11 +136,14 @@ if vista.startswith('⚙️'):
         ini=int(a.number_input("Entrenar desde",min_value=1900,max_value=2098,value=2021))
         fin=int(b.number_input("Año de prueba",min_value=1901,max_value=2099,value=2024))
         default=ROOT/"datos"/"partidos_cuotas.csv"
-    importados=sorted((ROOT/"datos"/"api_football").glob("partidos_*.csv"))
+    importados=sorted(list((ROOT/"datos"/"api_football").glob("partidos_*.csv"))+list((ROOT/"datos"/"football_data_libre").glob("partidos_*.csv")))
     fuentes=[default]+[x for x in importados if x!=default]
     fuente=st.selectbox("Fuente local",[str(x) for x in fuentes]+["Otra ruta"],format_func=lambda x: Path(x).name if x!="Otra ruta" else x)
     ruta=st.text_input("CSV histórico local",value=fuente if fuente!="Otra ruta" else str(default),key="ruta_"+opcion+"_"+fuente)
-    with st.expander("Ampliar dataset con API-Football"):
+    with st.expander("Ampliar dataset gratis, sin clave"):
+        st.code(r".\.venv\Scripts\python.exe fuentes_libres.py --desde 2015 --hasta 2025",language="powershell")
+        st.caption("Football-Data: descarga histórica por temporada con caché local. xG solo si el archivo lo incluye; no se inventan estadísticas.")
+    with st.expander("Ampliar dataset con API-Football (opcional)"):
         st.caption("La importación es un proceso online separado. El backtest permanece offline. No se guardan claves en el repositorio.")
         st.code(r".\.venv\Scripts\python.exe api_football.py --desde 2020 --hasta 2025 --max-requests 90 --por-minuto 9",language="powershell")
         st.caption("El script solicita la API key sin mostrarla. Ajusta temporadas a tu plan; repite el comando para reanudar. Luego selecciona el CSV importado aquí.")

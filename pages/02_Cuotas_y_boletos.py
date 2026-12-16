@@ -9,6 +9,8 @@ import streamlit as st
 from cuotas import (ClienteCuotas,cargar_predicciones,consultar,guardar_snapshot,
     vigentes,borrador,resumen,marca_co,DIRECTORIO)
 
+from fuentes_libres import cuotas_csv,cuotas_odds_api,SOURCE
+
 ROOT=Path(__file__).resolve().parents[1]
 HIST=ROOT/"predicciones"/"historial_predicciones.csv"
 SNAPS=ROOT/"datos"/"cuotas_api"/"snapshots"
@@ -29,21 +31,34 @@ with st.expander("Consultar cuotas prepartido",expanded=True):
         ids=pred.event_id.tolist()
         labels=dict(zip(ids,pred.local+" vs "+pred.visita+" · "+pred.fecha_utc.dt.tz_convert("America/Bogota").dt.strftime("%d/%m %H:%M")))
         seleccion=st.multiselect("Partidos a consultar",ids,default=ids[:10],format_func=labels.get)
-        envkey=os.environ.get("API_FOOTBALL_KEY","")
-        key=envkey or st.text_input("Clave API-Football",type="password",help="No se escribe en archivos ni en GitHub.")
-        a,b=st.columns(2)
-        maxreq=a.number_input("Límite de peticiones",min_value=1,max_value=100,value=40)
-        ritmo=b.number_input("Peticiones por minuto",min_value=1,max_value=100,value=9)
-        if st.button("Actualizar cuotas",type="primary",disabled=not seleccion or not key):
+        proveedor=st.radio("Fuente de cuotas",["Football-Data (sin clave)","The Odds API (plan gratuito)","API-Football (opcional)"])
+        key=""
+        if proveedor.startswith("The Odds"):
+            key=os.environ.get("ODDS_API_KEY","") or st.text_input("Clave gratuita de The Odds API",type="password")
+            st.caption("Consulta 1X2 y totales de goles en región EU. Consume créditos; no hay suscripción obligatoria.")
+        elif proveedor.startswith("API-Football"):
+            key=os.environ.get("API_FOOTBALL_KEY","") or st.text_input("Clave API-Football",type="password")
+            a,b=st.columns(2)
+            maxreq=a.number_input("Límite de peticiones",min_value=1,max_value=100,value=40)
+            ritmo=b.number_input("Peticiones por minuto",min_value=1,max_value=100,value=9)
+        else:
+            st.caption("CSV público: sin cuenta ni clave. Cotizaciones publicadas normalmente martes y viernes, no en vivo.")
+        if st.button("Actualizar cuotas",type="primary",disabled=not seleccion or (not proveedor.startswith("Football-Data") and not key)):
             bar=st.progress(0,text="Buscando coincidencias de partidos")
             try:
-                client=ClienteCuotas(key,int(maxreq),int(ritmo))
-                data,audit,error=consultar(pred[pred.event_id.isin(seleccion)],client,
-                    lambda n,t:bar.progress(n/max(t,1),text=f"Cuotas consultadas: {n}/{t}"))
+                partidos=pred[pred.event_id.isin(seleccion)]
+                if proveedor.startswith("Football-Data"):
+                    data,audit,error=cuotas_csv(partidos)
+                elif proveedor.startswith("The Odds"):
+                    data,audit,error=cuotas_odds_api(partidos,key)
+                else:
+                    client=ClienteCuotas(key,int(maxreq),int(ritmo))
+                    data,audit,error=consultar(partidos,client,
+                        lambda n,t:bar.progress(n/max(t,1),text=f"Cuotas consultadas: {n}/{t}"))
                 if len(data):
                     path=guardar_snapshot(SNAPS,data,audit,error)
                     st.session_state["ultima_cuota"]=path.name
-                    st.success(f"Guardadas {len(data)} cuotas compatibles · {client.n} peticiones")
+                    st.success(f"Guardadas {len(data)} cuotas compatibles · {proveedor}")
                 else: st.warning("No se encontraron cuotas compatibles; no se inventan precios.")
                 st.dataframe(audit,hide_index=True)
                 if error: st.warning("Consulta parcial: "+error)
@@ -61,11 +76,15 @@ d=pd.read_csv(SNAPS/selected,dtype={"event_id":str,"casa_id":str,"fixture_id":st
 meta=SNAPS/Path(selected).with_suffix(".json")
 if meta.is_file() and json.loads(meta.read_text(encoding="utf-8")).get("parcial"):
     st.warning("Esta consulta fue parcial; pueden faltar partidos o casas.")
-fresh=vigentes(d)
+es_csv=d.fuente.eq(SOURCE)
+fresh=vigentes(d[~es_csv])
+if es_csv.any():
+    st.warning("El CSV es una fotografía histórica publicada, no una cotización vigente. Los boletos basados en ella son exclusivamente experimentales.")
+    if st.checkbox("Permitir boletos de simulación con capturas CSV de hasta 7 días",value=True):
+        fresh=pd.concat([fresh,vigentes(d[es_csv],max_horas=168)],ignore_index=True)
 a,b,c=st.columns(3)
-a.metric("Cuotas guardadas",len(d));b.metric("Cuotas recientes",len(fresh));c.metric("Casas en consulta",d.casa_id.nunique())
-st.caption("Se excluyen del boleto cuotas con actualización mayor a 4 horas y partidos iniciados. "
-           "La consulta no garantiza precios en tiempo real.")
+a.metric("Cuotas guardadas",len(d));b.metric("Cuotas aptas para simulación",len(fresh));c.metric("Casas en consulta",d.casa_id.nunique())
+st.caption("API: máximo 4 horas de antigüedad. CSV: hasta 7 días si se habilita. Se excluyen partidos iniciados. No se garantiza disponibilidad ni precio actual.")
 st.subheader("1 · Comparar cuotas")
 show=st.checkbox("Mostrar también cotizaciones antiguas (solo consulta)",value=False)
 view=d if show else fresh
@@ -75,7 +94,7 @@ st.caption("Coincidencia de marca solamente. Verifica la autorización y la ofer
 st.markdown("[Directorio oficial de operadores autorizados]("+DIRECTORIO+")")
 markets=st.multiselect("Mercados",sorted(view.mercado.unique()),default=sorted(view.mercado.unique()))
 view=view[view.mercado.isin(markets)]
-columnas=["partido","casa","mercado","linea","lado","cuota","prob_modelo","prob_implicita","prob_mercado_sin_margen","actualizada_utc","Marca en directorio CO"]
+columnas=["partido","casa","mercado","linea","lado","cuota","prob_modelo","prob_implicita","prob_mercado_sin_margen","actualizada_utc","fuente","Marca en directorio CO"]
 st.dataframe(view[columnas],hide_index=True,use_container_width=True,
     column_config={x:st.column_config.NumberColumn(format="percent") for x in ("prob_modelo","prob_implicita","prob_mercado_sin_margen")})
 st.download_button("Exportar comparación CSV",view.to_csv(index=False).encode("utf-8-sig"),"cuotas_comparadas.csv","text/csv")

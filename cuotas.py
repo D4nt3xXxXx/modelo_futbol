@@ -257,5 +257,5 @@ def guardar_snapshot(root,d,audit,error=None):
     path=root/(name+".csv");tmp=path.with_suffix(".tmp")
     d.to_csv(tmp,index=False);tmp.replace(path)
     audit.to_csv(root/(name+".auditoria.csv"),index=False)
-    (root/(name+".json")).write_text(json.dumps({"fuente":"API-Football","parcial":error is not None,"error":error,"filas":len(d)},ensure_ascii=False),encoding="utf-8")
+    (root/(name+".json")).write_text(json.dumps({"fuente":", ".join(sorted(d.fuente.dropna().unique())),"parcial":error is not None,"error":error,"filas":len(d)},ensure_ascii=False),encoding="utf-8")
     return path
