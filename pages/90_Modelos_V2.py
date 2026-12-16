@@ -43,6 +43,83 @@ def load_data(path): return pd.read_csv(path)
 @st.cache_resource
 def load_model(path): return joblib.load(path)
 
+
+def automatic_panel(m):
+    import requests, unicodedata
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo('America/Bogota')
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(tz).date()
+    leagues = {'Premier League':'eng.1','LaLiga':'esp.1','Ligue 1':'fra.1'}
+    def norm(s):
+        return ''.join(c for c in unicodedata.normalize('NFKD',str(s)).lower() if c.isascii() and c.isalnum())
+    aliases = {'manchesterunited':'manutd','manchestercity':'mancity','tottenhamhotspur':'tottenham','newcastleunited':'newcastle','westhamunited':'westham','wolverhamptonwanderers':'wolves','brightonandhovealbion':'brighton','nottinghamforest':'nottmforest','parissaintgermain':'psg','atleticomadrid':'atletico','athleticclub':'athbilbao','deportivolacoruna':'lacoruna','realbetis':'betis','celta vigo':'celta','olympiquemarseille':'marseille','olympiquelyonnais':'lyon'}
+    @st.cache_data(ttl=900, show_spinner=False)
+    def calendar(start,end):
+        rows=[]; errors=[]
+        for league,code in leagues.items():
+            try:
+                response=requests.get('https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/scoreboard',params={'dates':start.strftime('%Y%m%d')+'-'+end.strftime('%Y%m%d'),'limit':300},timeout=20)
+                response.raise_for_status()
+                for e in response.json().get('events',[]):
+                    comp=e['competitions'][0]
+                    if comp.get('status',{}).get('type',{}).get('state')!='pre': continue
+                    teams={x['homeAway']:x['team'] for x in comp['competitors']}
+                    rows.append((league,str(e['id']),e['date'],teams['home'],teams['away']))
+            except Exception as exc: errors.append(f'{league}: {exc}')
+        return rows,errors
+    st.subheader('Jornada automática')
+    period=st.radio('Periodo',['Hoy','Mañana','Próximos 7 días'],horizontal=True,index=2)
+    start=today+timedelta(days=1) if period=='Mañana' else today
+    end=start+timedelta(days=6 if period=='Próximos 7 días' else 0)
+    selected=st.multiselect('Ligas',list(leagues),default=list(leagues))
+    if st.button('Actualizar calendario'): calendar.clear()
+    with st.spinner('Consultando calendario y calculando modelos...'):
+        fixtures,errors=calendar(start,end)
+        for err in errors: st.warning(err)
+        rows=[]; skipped=[]
+        for league,eid,kickoff,ht,at in fixtures:
+            dt=pd.Timestamp(kickoff)
+            if dt<=pd.Timestamp(now) or league not in selected or not start<=dt.tz_convert(tz).date()<=end: continue
+            sub=m[m.league==league]
+            lookup={norm(t):t for t in set(sub.home)|set(sub.away)}
+            def resolve(t):
+                candidates=set()
+                for key in ['displayName','shortDisplayName','name','abbreviation','location']:
+                    n=norm(t.get(key,''))
+                    if n in lookup: candidates.add(lookup[n])
+                    if aliases.get(n) in lookup: candidates.add(lookup[aliases[n]])
+                return next(iter(candidates)) if len(candidates)==1 else None
+            home,away=resolve(ht),resolve(at)
+            title=ht.get('displayName','?')+' vs '+at.get('displayName','?')
+            if not home or not away or home==away:
+                skipped.append(title+' (equivalencia no verificada)'); continue
+            day=dt.tz_convert('Europe/Paris' if league=='Ligue 1' else 'Europe/Madrid' if league=='LaLiga' else 'Europe/London').date()
+            f=features(m,league,home,away,day)
+            if min(f['h_history_n'],f['a_history_n'])<5:
+                skipped.append(title+' (historial insuficiente)');continue
+            row={'Liga':league,'Partido':title,'Fecha Colombia':dt.tz_convert(tz).strftime('%Y-%m-%d %H:%M'),'event_id':eid}
+            for path in sorted(MODELS.glob('*.joblib')):
+                try:
+                    pack=load_model(str(path)); model=pack['model']; cols=pack['columns']
+                    X=pd.DataFrame([f])[cols]
+                    if hasattr(model,'predict_proba'):
+                        for label,p in zip(model.classes_,model.predict_proba(X)[0]):
+                            row[path.stem+' '+str(label)]=float(p)
+                    else: row[path.stem]=max(0,float(model.predict(X)[0]))
+                except Exception as exc: skipped.append(title+' / '+path.stem+': '+str(exc))
+            rows.append(row)
+        if skipped:
+            with st.expander('Encuentros o modelos no resueltos'):
+                for msg in skipped: st.write(msg)
+        if rows:
+            table=pd.DataFrame(rows).sort_values('Fecha Colombia')
+            st.dataframe(table,hide_index=True,use_container_width=True)
+            st.download_button('Descargar jornada CSV',table.to_csv(index=False).encode('utf-8-sig'),'jornada_v2.csv','text/csv')
+        else: st.info('No hay encuentros futuros resueltos en el periodo. Revisa los avisos.')
+    st.caption('Calendario ESPN sujeto a disponibilidad. Probabilidades de clasificación en escala 0–1; los demás valores son cantidades estimadas. El histórico local no se actualiza con esta consulta.')
+
 def run():
     st.set_page_config(page_title='Laboratorio predictivo V2',layout='wide')
     st.title('Football AI | Laboratorio V2')
@@ -52,6 +129,11 @@ def run():
         st.error('Faltan datos o modelos en research_local. Ejecuta instalar_v2.ps1.');st.stop()
     m=load_data(str(DATA/'matches.csv')); end=pd.to_datetime(m.date).max().date()
     st.caption(f'Histórico: {len(m):,} partidos | Última fecha: {end} | Modelos entrenados hasta 2025-12-31')
+    mode=st.radio('Modo',['Jornada automática','Laboratorio manual'],horizontal=True)
+    if mode=='Jornada automática':
+        if end<date.today(): st.warning(f'Histórico local hasta {end}; los resultados posteriores no se incorporan automáticamente.')
+        automatic_panel(m)
+        return
     league=st.selectbox('Liga',sorted(m.league.unique())); sub=m[m.league==league]; teams=sorted(set(sub.home)|set(sub.away))
     c1,c2,c3=st.columns(3);home=c1.selectbox('Local',teams);away=c2.selectbox('Visitante',[t for t in teams if t!=home]); day=c3.date_input('Fecha del encuentro',value=max(date.today(),end+timedelta(days=1)),min_value=date(2026,1,1))
     if day>end+timedelta(days=1):st.warning(f'Histórico desactualizado para esta fecha: último dato {end}. No se incorporan partidos posteriores.')
