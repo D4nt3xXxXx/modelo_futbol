@@ -42,3 +42,5 @@ Thumbs.db
 /modelos_candidato/
 /modelos_versiones/
 /respaldos/
+/.actualizaciones/
+/version_instalada.json

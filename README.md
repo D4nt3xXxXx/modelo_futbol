@@ -2,17 +2,23 @@
 
 Proyecto de análisis y predicción de partidos de fútbol mediante Python, notebooks Jupyter, XGBoost y una aplicación Streamlit. Incluye modelos para goles, córners, tarjetas amarillas y faltas, además de datos procesados e historial de predicciones.
 
-## Instalación en Windows (PowerShell)
+## Instalación y arranque en Windows
 
-Desde la carpeta que contiene `app.py`, con Python 3.12 instalado:
+1. Doble clic en **`instalar.bat`**: busca o instala Python 3.12, crea `.venv`, instala los paquetes con las versiones fijadas, verifica, y ofrece Git, el acceso directo y las tareas automáticas.
+2. Doble clic en **`iniciar.bat`** (comando único de arranque; la primera vez instala lo que falte) y se abre http://localhost:8501.
+3. `modelo diagnostico` revisa que todo esté bien; `modelo ayuda` lista todos los comandos.
+
+Actualizar el código: **`actualizar.bat`** (solo código de `main`; no toca datos ni modelos; respalda, verifica y revierte solo si algo falla). Deshacer: `modelo revertir codigo`.
+
+Manual completo: [`docs/MANUAL.md`](docs/MANUAL.md) · cambios: [`CHANGELOG.md`](CHANGELOG.md) · pruebas: [`docs/INFORME_PRUEBAS.md`](docs/INFORME_PRUEBAS.md) · comparación de modelos: [`docs/INFORME_COMPARATIVO.md`](docs/INFORME_COMPARATIVO.md).
+
+Instalación manual (alternativa):
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m streamlit run app.py
+.\.venv\Scripts\python.exe modelo.py abrir
 ```
-
-Abrir http://localhost:8501. También puedes utilizar `abrir_app.bat` después de instalar las dependencias. Las versiones directas del entorno original se documentan en `requirements-original-versions.txt`; su disponibilidad en los índices de paquetes y la instalación no se verificaron en este entorno.
 
 ## Actualizar datos y modelos
 
