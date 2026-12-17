@@ -32,6 +32,27 @@ La instalación desde cero con Python 3.12 y las pruebas se verificaron con esta
 
 Los notebooks numerados 01–09 cubren la adquisición de datos, Dixon-Coles, Elo y XGBoost, descarga de ESPN, variables, modelos de eventos, predicción, seguimiento y comparación con cuotas. Los scripts `.bat` originales permiten ejecutar diferentes tareas. Las descargas y actualizaciones dependen de servicios externos y conexión a Internet.
 
+## Mercados y líneas
+
+Los mercados y sus líneas (sección 12 del documento maestro) están en `mercados.py`, y de ahí los toman los cuadernos 06, 07 y 08, `metricas.py` y la Prueba diaria.
+
+| Mercado | Líneas |
+|---|---|
+| Goles totales | 0,5 · 1,5 · 2,5 · 3,5 · 4,5 |
+| Córners totales | 7,5 · 8,5 · 9,5 · 10,5 · 11,5 · 12,5 |
+| Córners del local y del visitante | 2,5 · 3,5 · 4,5 · 5,5 · 6,5 |
+| Tarjetas amarillas | 2,5 · 3,5 · 4,5 · 5,5 · 6,5 |
+| Tarjetas rojas | 0,5 · 1,5 |
+| Faltas totales | 18,5 · 20,5 · 22,5 · 24,5 · 26,5 |
+| Remates totales | 19,5 · 21,5 · 23,5 · 25,5 · 27,5 |
+| Remates al arco | 5,5 · 6,5 · 7,5 · 8,5 · 9,5 |
+
+Cada línea se valida en el backtest contra la frecuencia histórica de la línea. El estado de cada una queda en `modelos/config.json` → `validacion`:
+- **validado:** mejora al menos 1 %.
+- **marginal:** mejora, pero menos de 1 %.
+- **no supera la frecuencia histórica.**
+- **sin datos suficientes.**
+
 ## Versiones del modelo y aprobación
 
 Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación) ya no reemplaza el modelo activo de forma directa:

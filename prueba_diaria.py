@@ -6,9 +6,18 @@ import pandas as pd
 from cuotas import equipo, utc
 
 TZ="America/Bogota"
-STATS={"goles":("FTHG","FTAG"),"corners":("HC","AC"),"amarillas":("HY","AY"),"faltas":("HF","AF")}
+STATS={"goles":("FTHG","FTAG"),"corners":("HC","AC"),"amarillas":("HY","AY"),"rojas":("HR","AR"),
+       "faltas":("HF","AF"),"tiros":("HS","AS"),"a_puerta":("HST","AST")}
+# Mercados de un solo equipo: columna de Football-Data con la cantidad de ESE equipo del partido.
+# Frecuencia del local en casa: sus propios córners (HC). Del visitante fuera: los córners que concede (HC).
+TEAM={"corners_local":"HC","corners_visita":"AC"}
 LABELS={"1X2":"Resultado 90 min","doble_oportunidad":"Doble oportunidad 90 min","ambos_marcan":"Ambos marcan",
-        "goles":"Goles","corners":"Córners","amarillas":"Tarjetas amarillas","faltas":"Faltas"}
+        "goles":"Goles","corners":"Córners","amarillas":"Tarjetas amarillas","rojas":"Tarjetas rojas",
+        "faltas":"Faltas","tiros":"Remates totales","a_puerta":"Remates al arco",
+        "corners_local":"Córners del local","corners_visita":"Córners del visitante"}
+UNIDAD={"goles":"goles","corners":"córners (tiros de esquina)","amarillas":"tarjetas amarillas",
+        "rojas":"tarjetas rojas","faltas":"faltas cometidas","tiros":"remates","a_puerta":"remates al arco"}
+PATRON=re.compile(r"p_("+"|".join(sorted([*STATS,*TEAM],key=len,reverse=True))+r")_mas_(\d+(?:\.\d+)?)")
 SIDES={"Local":"p_local","Empate":"p_empate","Visitante":"p_visita"}
 FAMILIES=list(LABELS)
 
@@ -31,7 +40,7 @@ def load_history(path,day):
     d=d[(d.Date>=pd.Timestamp("2022-01-01"))&(d.Date<pd.Timestamp(day))].copy()
     d=d.drop_duplicates(["Date","liga","HomeTeam","AwayTeam"])
     d["home_key"]=d.HomeTeam.map(equipo);d["away_key"]=d.AwayTeam.map(equipo)
-    for c in {c for pair in STATS.values() for c in pair}:
+    for c in {c for pair in STATS.values() for c in pair}|set(TEAM.values()):
         if c not in d:d[c]=np.nan
         d[c]=pd.to_numeric(d[c],errors="coerce")
         d.loc[(d[c]<0)|(d[c]%1!=0)|~np.isfinite(d[c]),c]=np.nan
@@ -59,7 +68,7 @@ def selections(row):
         yield "ambos_marcan",None,"Sí",v
         yield "ambos_marcan",None,"No",1-v
     for key in row.index if isinstance(row,pd.Series) else row:
-        m=re.fullmatch(r"p_(goles|corners|amarillas|faltas)_mas_(\d+(?:\.\d+)?)",str(key))
+        m=PATRON.fullmatch(str(key))
         if not m:continue
         line=float(m[2]);v=probability(row.get(key))
         if v is None or line%1!=.5:continue
@@ -74,7 +83,12 @@ def historical(row,hist,line,side,market="goles"):
     h=hist[hist.liga==row["liga"]]
     a=h[h.home_key==equipo(row["local"])];b=h[h.away_key==equipo(row["visita"])]
     def count(d):
-        if market in STATS:
+        if market in TEAM:
+            col=TEAM[market]
+            if col not in d.columns:return 0,0
+            g=d.dropna(subset=[col])
+            hit=g[col]>line if side=="Más" else g[col]<line
+        elif market in STATS:
             cols=list(STATS[market])
             if not set(cols).issubset(d.columns):return 0,0
             g=d.dropna(subset=cols)
@@ -92,10 +106,11 @@ def historical(row,hist,line,side,market="goles"):
     return (*count(a),*count(b))
 
 def nombre_seleccion(row,market,line,side):
+    if market in TEAM:
+        quien=row["local"] if market.endswith("_local") else row["visita"]
+        return f"{side} de {line:g} córners de {quien} (90 min)"
     if market in STATS:
-        unidad={"goles":"goles","corners":"córners (tiros de esquina)",
-                "amarillas":"tarjetas amarillas","faltas":"faltas cometidas"}[market]
-        return f"{side} de {line:g} {unidad} en total (90 min)"
+        return f"{side} de {line:g} {UNIDAD[market]} en total (90 min)"
     if market=="1X2":
         return {"Local":f"Gana {row['local']} (90 min)","Empate":"Empate (90 min)",
                 "Visitante":f"Gana {row['visita']} (90 min)"}[side]
