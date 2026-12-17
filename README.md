@@ -53,6 +53,18 @@ Cada línea se valida en el backtest contra la frecuencia histórica de la líne
 - **no supera la frecuencia histórica.**
 - **sin datos suficientes.**
 
+## Validación
+
+Todo se mide con probabilidades congeladas antes de conocer el resultado. Lo calcula `validacion.py`, y la página **Validación del modelo** lo muestra:
+
+- **Por liga, mercado y línea:** partidos, frecuencia real, acierto, Brier, log loss, calibración (ECE), mejora frente al modelo simple y frente a la frecuencia histórica, y estado de validación. También el error medio y el sesgo de las cantidades esperadas.
+- **Calibración:** gráfica de probabilidad dicha contra frecuencia real, con intervalo de 90 %.
+- **Evolución:** el backtest temporada por temporada.
+- **Deterioro:** compara las predicciones reales hechas antes de cada partido con lo que el backtest obtuvo en las mismas líneas. Avisa solo si el intervalo de 90 % queda entero por encima de cero y hay al menos 50 partidos. El cuaderno 08 lo revisa en cada seguimiento y lo anota en `historial_metricas.csv`.
+- **Comparación de modelos:** el activo, las versiones guardadas y las corridas del laboratorio (V1/V2/V3), siempre en los mismos partidos, mercados y líneas.
+
+El cuaderno 06 guarda `validacion_lineas.csv` junto a cada modelo, así que cada versión lleva su propia validación.
+
 ## Versiones del modelo y aprobación
 
 Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación) ya no reemplaza el modelo activo de forma directa:
