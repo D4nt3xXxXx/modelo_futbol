@@ -75,6 +75,8 @@ def selections(row):
         yield m[1],line,"Más",v
         yield m[1],line,"Menos",1-v
 
+MIN_MUESTRA=5   # partidos mínimos para mostrar una frecuencia histórica (Bloque 4: no generar sin información suficiente)
+
 def historical(row,hist,line,side,market="goles"):
     # No resultado posterior a la fecha local en que se generó el pronóstico.
     if pd.notna(row.get("generado_utc")):
@@ -125,7 +127,8 @@ def all_markets(pred,hist):
     for _,p in pred.iterrows():
         for market,line,side,v in selections(p):
             k1,n1,k2,n2=historical(p,hist,line,side,market)
-            h1=k1/n1 if n1 else np.nan;h2=k2/n2 if n2 else np.nan
+            # Con menos de MIN_MUESTRA partidos la frecuencia no se muestra (no es información suficiente)
+            h1=k1/n1 if n1>=MIN_MUESTRA else np.nan;h2=k2/n2 if n2>=MIN_MUESTRA else np.nan
             score=min(v,h1,h2) if min(n1,n2)>=20 else np.nan
             selection=nombre_seleccion(p,market,line,side)
             rows.append(dict(event_id=str(p.event_id),partido=p.local+" vs "+p.visita,

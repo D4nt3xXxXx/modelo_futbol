@@ -79,7 +79,11 @@ Producción gana en los 4 mercados, y en todos el intervalo al 90 % excluye 0. *
 - ECE global de las líneas: 0,004. El ECE del 1X2 es 0,015.
 - El seguimiento revisa el **deterioro** en cada corrida con datos nuevos que el modelo no usó al entrenar. Solo alerta cuando todo el intervalo al 90 % indica que empeoró y hay al menos 50 partidos.
 
-## 5. Decisiones y pendientes
+## 5. Alternativas evaluadas en la fase 7
+
+Modelos por liga, LightGBM, CatBoost, un conjunto, el modelo sin árbitro, la recalibración y el peso aprendido: ver `docs/INFORME_MOTOR_FASE7.md`. Ninguna alternativa cumple el criterio de aprobación y el modelo de producción se mantiene.
+
+## 6. Decisiones y pendientes
 
 - La ampliación de mercados se aprobó automáticamente: las líneas existentes no empeoraron (−0,01 % en total) y agregó 30 líneas nuevas, 29 validadas y 1 marginal.
 - Comparar con los modelos V2 de `research_local/` cuando estén disponibles.

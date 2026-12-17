@@ -1,0 +1,46 @@
+{
+ "equivalencias": {
+  "equipos_fd": 90,
+  "parejas": 90,
+  "ids_con_varios_nombres": [],
+  "nombres_con_varios_ids": [],
+  "filas_sin_cruce_por_equipo": {
+   "Almeria": 1,
+   "Ath Bilbao": 1,
+   "Betis": 1,
+   "Elche": 1,
+   "Espanol": 1,
+   "Mallorca": 1,
+   "Nantes": 1,
+   "Real Madrid": 1,
+   "Sevilla": 1,
+   "Sociedad": 1,
+   "Toulouse": 1,
+   "Valencia": 1
+  }
+ },
+ "duplicados": {
+  "football_data (fecha, local)": 0,
+  "espn_partidos (event_id)": 0,
+  "espn_partidos (fecha, local, visita)": 0,
+  "espn_equipos (event_id, team_id)": 0,
+  "espn_jugadores (event_id, jugador_id)": 0,
+  "equipos por partido distinto de 2": 0
+ },
+ "individuales": {
+  "equipos-partido con jugadores": 16178,
+  "sin titulares registrados": 0,
+  "titulares distinto de 11": 0,
+  "sin estadísticas de jugadores": 0,
+  "goles: jugadores + autogoles del rival = marcador": 0.9998145629867722,
+  "amarillas: jugadores = equipo": 0.9759903197044962,
+  "rojas: jugadores = equipo": 0.9990447076805502,
+  "faltas: jugadores = equipo": 0.7443000891606165,
+  "remates: jugadores = equipo": 0.7830849573302764
+ },
+ "anomalias_extra": {
+  "partidos con estadísticas completas pero todo en cero": 0,
+  "partidos sin marcador (incluye futuros)": 0
+ },
+ "xg": []
+}
