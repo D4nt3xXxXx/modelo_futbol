@@ -1,7 +1,7 @@
 import unittest
 import pandas as pd
 import numpy as np
-from contexto_prepartido import perfil_arbitro,perfil_jugadores
+from contexto_prepartido import perfil_arbitro,perfil_jugadores,arbitro_principal
 class ContextTests(unittest.TestCase):
     def test_ref_missing_excluded(self):
         p=pd.DataFrame([{"event_id":"1","fecha_utc":pd.Timestamp("2024-01-01",tz="UTC"),"liga":"LaLiga","arbitro":"A B"}])
@@ -17,3 +17,16 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(d["Goles/90"].iloc[0],1)
         self.assertEqual(d["Minutos últimos 14 días"].iloc[0],180)
         self.assertTrue(np.isnan(d["Faltas/90"].iloc[0]))
+    def test_arbitro_principal_formato_espn(self):
+        # Formato real de ESPN (LaLiga, abril 2026): sin 'position', con order
+        o=[{"fullName":"José Luis Munuera Montero","displayName":"José Luis Munuera Montero","order":1}]
+        self.assertEqual(arbitro_principal(o),"José Luis Munuera Montero")
+        o=[{"displayName":"Asistente","order":2},{"displayName":"Principal","order":1}]
+        self.assertEqual(arbitro_principal(o),"Principal")
+    def test_arbitro_principal_explicito_y_ambiguo(self):
+        o=[{"displayName":"A","order":1,"position":{"name":"Assistant Referee"}},{"displayName":"B","order":2,"position":{"name":"Referee"}}]
+        self.assertEqual(arbitro_principal(o),"B")
+        self.assertIsNone(arbitro_principal([{"displayName":"A","order":1},{"displayName":"B","order":1}]))
+        self.assertIsNone(arbitro_principal([{"displayName":"A"}]))
+        self.assertIsNone(arbitro_principal([]))
+        self.assertIsNone(arbitro_principal(None))
