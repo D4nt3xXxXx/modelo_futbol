@@ -4,6 +4,7 @@ import pandas as pd
 from scipy.stats import poisson, nbinom
 from scipy.special import expit, logit
 from sklearn.linear_model import LogisticRegression
+from motor_v2 import ventanas_cronologicas
 
 def calibrar(p,y):
     p=np.asarray(p,float);y=np.asarray(y,int)
@@ -32,11 +33,10 @@ def ajustar(muestras,corte,device,hilos,verificar,lineas):
     ms=[m for m in muestras if m[1]["local"]==1]
     X=pd.DataFrame([m[1] for m in ms]).replace([np.inf,-np.inf],np.nan)
     fechas=pd.DatetimeIndex([m[0] for m in ms])
-    a=corte-pd.Timedelta(days=180);b=corte-pd.Timedelta(days=90)
     out={}
     for e,lns in lineas.items():
         y=np.asarray([m[4][e] for m in ms],float)
-        valid=np.isfinite(y);tr=(fechas<a)&valid;cal=(fechas>=a)&(fechas<b)&valid;val=(fechas>=b)&valid
+        valid=np.isfinite(y);tr,cal,val=ventanas_cronologicas(fechas,corte,valid)
         if min(tr.sum(),cal.sum(),val.sum())<60:raise ValueError("Histórico insuficiente V3: "+e)
         models=[XGBRegressor(objective="count:poisson",n_estimators=250,learning_rate=.04,max_depth=3,
                 min_child_weight=20,tree_method="hist",device=device,n_jobs=hilos,random_state=19),
