@@ -1,3 +1,4 @@
+# Laboratorio V2/V3 (opcional). Versiones verificadas con las pruebas del proyecto.
 -r requirements.txt
-catboost
-lightgbm
+catboost==1.2.10
+lightgbm==4.7.0

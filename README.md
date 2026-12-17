@@ -20,6 +20,16 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe modelo.py abrir
 ```
 
+Las versiones están fijadas y son las del entorno de Windows del proyecto:
+
+| Archivo | Qué instala |
+|---|---|
+| `requirements.txt` | Producción: cuadernos y aplicación |
+| `requirements-v2.txt` | Lo anterior, más catboost y lightgbm para el laboratorio V2/V3 |
+| `requirements-dev.txt` | Lo anterior, más pytest para las pruebas |
+
+La instalación desde cero con Python 3.12 y las pruebas se verificaron con estas versiones. Para cambiar una versión: actualízala en el archivo, corre las pruebas y reentrena antes de aprobar el modelo.
+
 ## Actualizar datos y modelos
 
 ```powershell

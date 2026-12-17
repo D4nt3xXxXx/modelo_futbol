@@ -4,6 +4,22 @@ import numpy as np
 import pandas as pd
 from cuotas import normal
 
+def arbitro_principal(oficiales):
+    """Árbitro principal de la lista gameInfo.officials de ESPN.
+
+    ESPN no envía el campo 'position' (solo fullName, displayName y order) y marca al
+    árbitro principal con order == 1. Si algún día envía 'position', se usa primero.
+    Sin una identificación clara se devuelve None: nunca se adivina."""
+    oficiales=[o for o in (oficiales or []) if isinstance(o,dict) and o.get("displayName")]
+    def puesto(o):
+        pos=o.get("position")
+        return str(pos.get("name","") if isinstance(pos,dict) else (pos or "")).strip().lower()
+    explicitos=[o for o in oficiales if puesto(o) in ("referee","head referee","main referee")]
+    if explicitos:
+        return explicitos[0]["displayName"] if len(explicitos)==1 else None
+    primeros=[o for o in oficiales if str(o.get("order"))=="1"]
+    return primeros[0]["displayName"] if len(primeros)==1 else None
+
 def historia_partidos(path,captura):
     """Usar días UTC completos anteriores a captura; no contar partidos del mismo día."""
     cols=["event_id","fecha_utc","liga","local_id","visita_id","arbitro","goles_local","goles_visita"]
