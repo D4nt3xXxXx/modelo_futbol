@@ -17,6 +17,7 @@ Desde una terminal en la carpeta del proyecto:  modelo <comando>   (modelo.bat l
     respaldos             lista los respaldos de datos y de código
     tareas instalar|quitar   tareas programadas de Windows
     pruebas               corre las pruebas automáticas
+    evaluar               compara el motor con alternativas (por liga, LightGBM, CatBoost...) y revisa la calidad de los datos (~15 min)
 """
 import json
 import os
@@ -291,7 +292,8 @@ def main(argv):
     acciones = {'abrir': abrir, 'estado': estado, 'diagnostico': diagnostico, 'respaldos': respaldos,
                 'actualizar': lambda: actualizar('--revisar' in resto), 'revertir': lambda: revertir(resto),
                 'tareas': lambda: tareas(resto),
-                'pruebas': lambda: subprocess.call([PY, '-m', 'pytest', '-q', 'tests'])}
+                'pruebas': lambda: subprocess.call([PY, '-m', 'pytest', '-q', 'tests']),
+                'evaluar': lambda: subprocess.call([PY, 'calidad_datos.py']) or subprocess.call([PY, 'evaluacion_motor.py'])}
     if cmd not in acciones:
         print(f'Comando desconocido: {cmd}\n'); print(__doc__); return 2
     return acciones[cmd]()

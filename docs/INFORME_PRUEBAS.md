@@ -4,7 +4,7 @@ Fecha: 16 de diciembre de 2026. Entorno: Python 3.12 con las versiones fijadas d
 
 ## 1. Pruebas automáticas (`pytest`)
 
-En la rama `feat/instalador`, que acumula los PR #2, #5, #7, #8, #9 y #10, pasan **105 de 105 pruebas**. Los PR #1, #3, #4 y #6 traen sus propias pruebas, que corren en GitHub Actions.
+En la rama `feat/instalador`, que acumula los PR #2, #5, #7, #8, #9 y #10, pasan **105 de 105 pruebas** (109 con la fase 7, que agrega `test_evaluacion_motor.py`). Los PR #1, #3, #4 y #6 traen sus propias pruebas, que corren en GitHub Actions.
 
 | Archivo | Pruebas | Qué cubre |
 |---|---|---|

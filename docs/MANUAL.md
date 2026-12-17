@@ -1,6 +1,6 @@
 # Manual de funcionamiento — Modelo de fútbol
 
-Versión 2.0.0. Este manual sirve para cualquier persona que use o instale el modelo en Windows. Los detalles técnicos están en `README.md` y en los demás documentos de `docs/`.
+Versión 2.1.0. Este manual sirve para cualquier persona que use o instale el modelo en Windows. Los detalles técnicos están en `README.md` y en los demás documentos de `docs/`.
 
 ## 1. Qué hace
 
@@ -77,6 +77,7 @@ Abre una terminal en la carpeta del proyecto y escribe `modelo` seguido del coma
 | `modelo respaldos` | Lista los respaldos |
 | `modelo tareas instalar` / `quitar` | Instala o quita las tareas automáticas |
 | `modelo pruebas` | Corre las pruebas automáticas |
+| `modelo evaluar` | Compara el motor con alternativas y revisa la calidad de los datos (~15 min; no cambia nada) |
 
 ## 6. Actualizar el código
 
@@ -125,4 +126,5 @@ Antes de restaurar datos se respalda el estado actual (`antes_de_restaurar_*.zip
 
 - **Flujo de trabajo:** rama nueva desde `main` → cambios → `pytest` → Pull Request. Las pruebas corren solas en GitHub Actions. Nada se fusiona sin aprobación.
 - **Cambios de modelo:** el candidato se compara en los mismos partidos y solo se activa si mejora (`versiones_modelo.py`). Ampliar mercados se aprueba si no empeora lo existente.
-- **Más información:** `CHANGELOG.md` (registro de cambios), `docs/INFORME_PRUEBAS.md` e `docs/INFORME_COMPARATIVO.md`.
+- **Más información:** `CHANGELOG.md` (registro de cambios), `docs/INFORME_PRUEBAS.md`, `docs/INFORME_COMPARATIVO.md`, `docs/INFORME_MOTOR_FASE7.md` y `docs/FUENTES_Y_LICENCIAS.md`.
+- **Evaluación periódica:** al cierre de cada temporada corre `modelo evaluar` para comparar el motor con las alternativas usando los datos nuevos.

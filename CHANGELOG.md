@@ -2,6 +2,23 @@
 
 Formato: versión, fecha (Colombia) y cambios agrupados. Cada cambio viene de un Pull Request revisado antes de fusionarse a `main`.
 
+## [2.1.0] — 2026-12-17 (Pull Request #11, pendiente de aprobación)
+
+### Motor estadístico y datos (fase 7)
+- `evaluacion_motor.py`: backtest reproducible que compara en los mismos partidos el modelo de producción con:
+  - modelos por liga;
+  - LightGBM y CatBoost;
+  - un conjunto de modelos;
+  - el modelo sin árbitro y una versión entrenada para no depender de él;
+  - recalibración Platt y peso aprendido.
+
+  Usa bootstrap pareado. **Ninguna alternativa cumple el criterio de aprobación, así que el motor no cambia.** Los modelos por liga (−0,40 %) y CatBoost (−0,18 %) son peores. LightGBM (+0,05 %) y el peso aprendido (+0,09 %) quedan por debajo del 0,1 % exigido.
+- Correspondencia entre entrenamiento e inferencia: no conocer al árbitro cuesta un 0,13 % en total y un 0,76 % en faltas. Esto respalda conseguir el árbitro con API-Football.
+- Información insuficiente: el modelo supera a la frecuencia aun sin historia del equipo. Las **frecuencias históricas con menos de 5 partidos ya no se muestran**.
+- `calidad_datos.py`: cobertura por temporada, equivalencias de nombres, duplicados, coherencia entre Football-Data y ESPN, estadísticas individuales, valores imposibles y xG (el dataset no lo trae).
+- `docs/FUENTES_Y_LICENCIAS.md`: revisión de licencias. Recomienda mantener el repositorio privado y decidir si los datos crudos de terceros se dejan de versionar.
+- `modelo evaluar` corre las dos revisiones. Informe completo: `docs/INFORME_MOTOR_FASE7.md`.
+
 ## [2.0.0] — 2026-12-16 (Pull Requests #1 a #10, pendientes de aprobación)
 
 Primera versión completa según el documento maestro. Estos cambios no eliminan ninguna funcionalidad anterior.
