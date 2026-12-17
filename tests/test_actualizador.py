@@ -19,7 +19,8 @@ def _escribir(base, archivos):
     for ruta, txt in archivos.items():
         p = os.path.join(base, ruta)
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        open(p, 'w', encoding='utf-8').write(txt)
+        with open(p, 'w', encoding='utf-8', newline='') as f:   # sin \r\n en Windows: el contenido debe ser exacto
+            f.write(txt)
 
 
 @pytest.fixture
