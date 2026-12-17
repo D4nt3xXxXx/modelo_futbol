@@ -65,7 +65,7 @@ m[2].metric('Líneas validadas', f"{r['lineas_validadas']} de {r['lineas_evaluad
 m[3].metric('Cobertura de estadísticas', '—' if r['cobertura'] is None else f"{r['cobertura']:.0%}",
             help=f"Partidos de la temporada {r.get('cobertura_temporada', '')} con estadísticas completas de ESPN.")
 m[4].metric('Último respaldo', I.hace(r['ultimo_respaldo'], ahora), help=f"{r['respaldos']} respaldos guardados")
-st.caption(f"Versión del dataset: {r['dataset']}")
+st.caption(f"Versión del código: {r['version_codigo']} · Versión del dataset: {r['dataset']}")
 
 # ---------------------------------------------------------------- alertas
 st.subheader('Alertas')

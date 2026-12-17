@@ -252,6 +252,15 @@ def centro_control(proy, ahora=None, dias=7):
     r['modelos_activos'] = len(archivos) + (1 if cfg else 0)    # XGBoost por mercado (equipo y total) + Dixon-Coles
     r['mercados'] = len(cfg.get('lineas', {}))
     r['lineas'] = sum(len(x) for x in cfg.get('lineas', {}).values()) + 2 * sum(len(x) for x in cfg.get('lineas_equipo', {}).values())
+    try:
+        r['version_codigo'] = open(os.path.join(proy, 'VERSION'), encoding='utf-8').read().strip()
+    except OSError:
+        r['version_codigo'] = '—'
+    try:
+        inst = json.load(open(os.path.join(proy, 'version_instalada.json'), encoding='utf-8'))
+        r['version_codigo'] += f" · GitHub {inst.get('resumen', '')[:60]}"
+    except (OSError, ValueError):
+        pass
     r['version_motor'] = v.get('version') or ('anterior al registro de versiones' if cfg else 'sin modelo')
     r['motivo_version'] = v.get('motivo', '')
     estados = [e.get('estado') for m in cfg.get('validacion', {}).values() for e in m.values() if isinstance(e, dict)]
