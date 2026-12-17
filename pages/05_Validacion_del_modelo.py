@@ -16,6 +16,7 @@ import mercados as MK
 import validacion as V
 
 st.set_page_config(page_title="Validación del modelo", page_icon="📏", layout="wide")
+import navegacion; navegacion.barra()  # noqa: E402
 st.title("Validación del modelo")
 st.caption("BACKTEST CRONOLÓGICO · PREDICCIONES REALES ANTES DEL PARTIDO · COMPARACIÓN CON MODELOS BÁSICOS")
 

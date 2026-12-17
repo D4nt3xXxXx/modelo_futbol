@@ -15,6 +15,7 @@ ROOT=Path(__file__).resolve().parents[1]
 HIST=ROOT/"predicciones"/"historial_predicciones.csv"
 SNAPS=ROOT/"datos"/"cuotas_api"/"snapshots"
 st.set_page_config(page_title="Cuotas y boletos de prueba",page_icon="🎟️",layout="wide")
+import navegacion; navegacion.barra()  # noqa: E402
 st.title("Comparador de cuotas y boletos de prueba")
 st.caption("SIMULACIÓN · UNIDADES VIRTUALES · NO SE REALIZAN APUESTAS")
 st.info("Las probabilidades proceden de las predicciones guardadas de producción, no del laboratorio V2. "
@@ -95,7 +96,7 @@ st.markdown("[Directorio oficial de operadores autorizados]("+DIRECTORIO+")")
 markets=st.multiselect("Mercados",sorted(view.mercado.unique()),default=sorted(view.mercado.unique()))
 view=view[view.mercado.isin(markets)]
 columnas=["partido","casa","mercado","linea","lado","cuota","prob_modelo","prob_implicita","prob_mercado_sin_margen","actualizada_utc","fuente","Marca en directorio CO"]
-st.dataframe(view[columnas],hide_index=True,use_container_width=True,
+st.dataframe(view[columnas],hide_index=True,width='stretch',
     column_config={x:st.column_config.NumberColumn(format="percent") for x in ("prob_modelo","prob_implicita","prob_mercado_sin_margen")})
 st.download_button("Exportar comparación CSV",view.to_csv(index=False).encode("utf-8-sig"),"cuotas_comparadas.csv","text/csv")
 if fresh.empty:
@@ -123,7 +124,7 @@ if len(leg):
     try: result=resumen(leg,units)
     except ValueError as e: st.warning(str(e));st.stop()
     st.dataframe(leg[["partido","mercado","linea","lado","cuota","prob_modelo"]],hide_index=True,
-        column_config={"prob_modelo":st.column_config.NumberColumn(format="percent")},use_container_width=True)
+        column_config={"prob_modelo":st.column_config.NumberColumn(format="percent")},width='stretch')
     a,b,c=st.columns(3)
     a.metric("Cuota combinada teórica",f"{result['cuota_teorica']:.2f}")
     b.metric("Prob. conjunta (independencia)",f"{result['prob_independencia']:.1%}")

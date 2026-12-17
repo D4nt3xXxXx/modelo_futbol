@@ -10,10 +10,11 @@ from contexto_prepartido import historia_partidos,perfil_arbitro,perfil_jugadore
 
 ROOT=Path(__file__).resolve().parents[1]
 st.set_page_config(page_title="Centro prepartido",page_icon="📋",layout="wide")
+import navegacion; navegacion.barra()  # noqa: E402
 st.title("Centro prepartido")
 st.caption("Actualiza · revisa la información · analiza probabilidades")
 a,b,c=st.columns(3)
-if a.button("1 · Actualizar datos y pronósticos",type="primary",use_container_width=True):
+if a.button("1 · Actualizar datos y pronósticos",type="primary",width='stretch'):
     with st.status("Consultando fuentes de producción",expanded=True) as status:
         result=subprocess.run([sys.executable,str(ROOT/"correr.py"),"07_prediccion_jornada.ipynb"],cwd=ROOT,capture_output=True,text=True,encoding="utf-8",errors="replace")
         st.code(result.stdout[-4000:])
@@ -47,7 +48,7 @@ if ctx:
         with col:
             st.markdown("**"+title+"**")
             st.caption(("Confirmada por fuente" if ctx.get(k+"_confirmado") else "Estimada / sin confirmar")+" · Formación: "+str(ctx.get("formacion_"+k) or "Sin confirmar"))
-            st.dataframe(pd.DataFrame(ctx.get("titulares_"+k,[])).rename(columns={"nombre":"Jugador","posicion":"Posición","id":"ID fuente"}),hide_index=True,use_container_width=True)
+            st.dataframe(pd.DataFrame(ctx.get("titulares_"+k,[])).rename(columns={"nombre":"Jugador","posicion":"Posición","id":"ID fuente"}),hide_index=True,width='stretch')
     with st.expander("Perfil arbitral · últimos 5, 10 y 20 partidos"):
         try:
             hp=historia_partidos(ROOT/"datos"/"espn_partidos.csv",ctx["capturado_utc"])
@@ -56,7 +57,7 @@ if ctx:
             if arb.empty or not arb.Partidos.gt(0).any():
                 st.info("Sin muestra histórica de este árbitro con identidad exacta.")
             else:
-                st.dataframe(arb,hide_index=True,use_container_width=True,column_config={
+                st.dataframe(arb,hide_index=True,width='stretch',column_config={
                     "Promedio árbitro":st.column_config.NumberColumn(format="%.2f"),"Promedio liga":st.column_config.NumberColumn(format="%.2f")})
                 st.caption("Partidos completos anteriores al día de captura. Penaltis ejecutados, no decisiones arbitrales verificadas.")
         except (OSError,ValueError,KeyError) as exc: st.warning(str(exc))
@@ -68,7 +69,7 @@ if ctx:
                 st.markdown("**"+title+"**")
                 df=perfil_jugadores(hp,ju,ctx.get("titulares_"+k,[]),ctx["capturado_utc"])
                 if df.empty:st.info("Sin jugadores identificados.")
-                else:st.dataframe(df,hide_index=True,use_container_width=True)
+                else:st.dataframe(df,hide_index=True,width='stretch')
             st.caption("Rendimiento histórico por 90 minutos; se exige al menos 180 minutos válidos por indicador. No equivale a un diagnóstico de fatiga.")
         except (OSError,ValueError,KeyError) as exc:st.warning(str(exc))
 else:st.warning("Actualiza pronósticos para guardar árbitro y once titular. Los datos antiguos no acreditan una captura prepartido.")
@@ -79,6 +80,6 @@ try:
     if len(d):
         st.subheader("Probabilidades estimadas de producción")
         st.dataframe(d[["mercado_nombre","seleccion","prob_modelo","historico_local","historico_visita","n_local","n_visita"]],
-            hide_index=True,use_container_width=True,column_config={k:st.column_config.NumberColumn(format="percent") for k in ("prob_modelo","historico_local","historico_visita")})
+            hide_index=True,width='stretch',column_config={k:st.column_config.NumberColumn(format="percent") for k in ("prob_modelo","historico_local","historico_visita")})
 except (OSError,ValueError,KeyError) as e:st.warning(str(e))
 st.info("Los cortes de 24 h, 6 h, 60 min y 15 min requieren actualizar en esos momentos; no se crean tareas automáticas en esta versión. V3 es experimental y no modifica aún las probabilidades de producción.")

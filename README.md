@@ -84,6 +84,17 @@ Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación)
 .\.venv\Scripts\python.exe versiones_modelo.py --aprobar-candidato "motivo de la aprobación manual"
 ```
 
+## Interfaz
+
+`abrir_app.bat` abre la aplicación en el navegador. Menú (en español, `navegacion.py`):
+
+- **Inicio · próximos partidos**: tabla compacta (1/X/2 y cantidades esperadas) con filtros por competición, día y equipo; ⚠️ marca partidos con poca información histórica. El detalle de cada partido muestra el historial reciente de los dos equipos, las probabilidades de más y menos de todas las líneas (⚠ = línea no validada en esa liga), las estadísticas por mercado con frecuencias de localía y la calculadora. También: predicciones y resultados, seguimiento, el modelo (backtest por línea con estado de validación) y el **registro virtual** (seguimiento simulado en unidades, sin dinero real).
+- **Centro de control**: última actualización, partidos disponibles/procesados/pendientes, fuentes, modelos activos, versión del motor y del dataset, cobertura, alertas, tareas automáticas, auditoría y respaldos.
+- **Estadísticas por mercado y prueba diaria**: por selección, probabilidad estimada, frecuencia del local en casa y del visitante fuera con su muestra, estado de validación, método y fuente; filtros por competición, equipo y mercado; boletos de prueba con cuotas teóricas (no son cuotas reales).
+- **Cuotas y boletos**, **Centro prepartido**, **Validación del modelo** y, como herramienta secundaria, el **laboratorio manual**.
+
+Las tablas se pueden descargar en CSV o Excel. Los escudos de equipos quedan pendientes hasta tener una fuente con permiso de uso.
+
 ## Automatización
 
 `instalar_tareas.bat` crea las tareas programadas de Windows (carpeta *ModeloFutbol* del Programador de tareas) y reemplaza las anteriores; `quitar_tareas.bat` las borra.
