@@ -84,6 +84,26 @@ Reentrenar (cuaderno 06, `reentrenar_semanal.bat` o el botón de la aplicación)
 .\.venv\Scripts\python.exe versiones_modelo.py --aprobar-candidato "motivo de la aprobación manual"
 ```
 
+## Automatización
+
+`instalar_tareas.bat` crea las tareas programadas de Windows (carpeta *ModeloFutbol* del Programador de tareas) y reemplaza las anteriores; `quitar_tareas.bat` las borra.
+
+| Tarea | Horario | Qué hace |
+|---|---|---|
+| Prediccion | 02:00, 05:00, 08:00, 11:00, 14:00, 17:00, 20:00 | Actualiza datos y predice (07) |
+| Seguimiento | 23:00 | Predice y cruza con resultados (07 y 08) |
+| Cierre diario | 23:40 | Auditoría de integridad y respaldo |
+| Reentrenar semanal | lunes 03:30 | Reentrena; el modelo nuevo solo reemplaza al actual si mejora |
+
+Si el computador estaba apagado o dormido a la hora, la tarea corre apenas se encienda. Todas pasan por `automatizacion.py`, que anota cada ejecución en `logs/automatizacion.csv` (`python automatizacion.py --estado` muestra las últimas).
+
+Protecciones:
+- **Una ejecución a la vez**: `correr.py` usa un candado (`logs/.corriendo.lock`); si otra tarea sigue trabajando, la nueva se salta. Un candado de una corrida que murió se libera solo.
+- **Reintentos**: las descargas (ESPN, Football-Data, APIs) reintentan 3 veces ante cortes o errores temporales del servidor (`red.py`).
+- **Historial que solo crece**: las predicciones nunca se sobrescriben; cada corrida crea su propio `pred_*.csv` y se agrega al historial. Si cambian las columnas, antes se guarda una copia en `respaldos/` (`almacen.py`). El registro de apuestas se escribe de forma atómica: si algo falla, el Excel anterior queda intacto.
+- **Auditoría diaria** (`auditoria_integridad.py`): archivos completos y sin pérdida de filas, predicciones repetidas o hechas después del pitazo, probabilidades imposibles, modelo activo completo y actualidad de la última predicción. Informe en `logs/auditoria_*.json`.
+- **Respaldo diario** (`respaldo.py`): zip verificado de datos, predicciones y modelos en `respaldos/`; conserva 14 diarios y 8 semanales. `python respaldo.py --listar` y `python respaldo.py --restaurar ARCHIVO` (antes de restaurar respalda el estado actual).
+
 ## Repositorio y datos
 
 Se recomienda un repositorio privado. Se conservan los archivos de datos y modelos entrenados en el ZIP; `.gitignore` evita publicar el entorno virtual, los logs, las cachés de ESPN y predicción, y el registro personal de apuestas. Las cachés se pueden regenerar mediante los notebooks. No se ha verificado el permiso de redistribución de los datos de terceros: revisar las condiciones de ESPN y Football-Data antes de compartir los datos con otras personas o hacer público el repositorio.

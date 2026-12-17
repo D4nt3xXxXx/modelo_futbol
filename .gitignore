@@ -41,3 +41,4 @@ Thumbs.db
 # Candidatos y versiones guardadas del modelo (se generan al reentrenar)
 /modelos_candidato/
 /modelos_versiones/
+/respaldos/
