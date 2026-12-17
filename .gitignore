@@ -37,3 +37,7 @@ Thumbs.db
 /datos/football_data_libre/
 
 /predicciones/contexto_prepartido/
+
+# Candidatos y versiones guardadas del modelo (se generan al reentrenar)
+/modelos_candidato/
+/modelos_versiones/
